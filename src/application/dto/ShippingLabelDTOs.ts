@@ -71,6 +71,8 @@ export interface ManualShipmentRequest {
   splits?: ManualShipmentSplit[];
   // LotteON invoice edit only (FEATURE_2611_23 / D19): the chosen records; other orders and the first send omit it.
   records?: ManualShipmentRecordChoice[];
+  // FEATURE_2611_35 D3: the 「나머지 상자 송장」 — kept only here, never sent to the marketplace; sent only when non-empty.
+  extraInvoiceNumbers?: string[];
 }
 
 /** One invoice of an 11st 'SPLIT' send — its quantities add up to the line's order quantity (D64). */
@@ -154,6 +156,7 @@ export interface InternalLabelPreview {
 /**
  * 내부 단계 배송 묶음 1개의 현재 송장 (GET /api/admin/reserved-shipments/orders/{externalOrderId}/invoices ·
  * PUT /api/admin/reserved-shipments/shipments/{orderShipmentId}/invoice, D18). 송장이 없으면 carrierCode·invoiceNumber 가 null.
+ * `extraInvoiceNumbers` = the 「나머지 상자 송장」 after the representative, `[]` when none (FEATURE_2611_35 R7).
  */
 export interface StoredInvoice {
   orderShipmentId: number;
@@ -161,4 +164,5 @@ export interface StoredInvoice {
   internalStage: InternalStage;
   carrierCode: string | null;
   invoiceNumber: string | null;
+  extraInvoiceNumbers: string[];
 }

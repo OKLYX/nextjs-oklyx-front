@@ -8,9 +8,10 @@ import { ROUTES } from '@/config/routes';
 import { CopyIdButton } from '@/app/dashboard/master-products/[id]/components/CopyIdButton';
 import type { OrderDetail, OrderDetailParcel, OrderItem, OrderLineMaster } from '@/domain/entities/OrderEntity';
 import {
-  PARCEL_STATUS_LABELS, getOrderStatusLabel, orderNetAmount, parcelChipLabel, salesChannelLabel,
+  PARCEL_STATUS_LABELS, getOrderStatusLabel, orderNetAmount, parcelChipLabel, parcelKindLabel, salesChannelLabel,
 } from '@/domain/entities/OrderEntity';
 import { unexpandedReasonLabel } from '@/domain/entities/StockEntity';
+import { ExtraParcelForm } from './ExtraParcelForm';
 
 interface OrderDetailSummaryProps {
   detail: OrderDetail;
@@ -27,6 +28,10 @@ interface OrderDetailSummaryProps {
   onSelectParcel: (parcelId: number) => void;
   /** [상자 변경] of a packed parcel — omitted = no button (D24 · D27) */
   onChangeBox?: (parcel: OrderDetailParcel) => void;
+  /** [지우기] of a non-representative invoice before packing — omitted = no button (FEATURE_2611_35 D19 · D22) */
+  onDeleteParcel?: (parcel: OrderDetailParcel) => void;
+  /** 「나머지 상자 송장 추가」 of the open chip's bundle — omitted = no form (FEATURE_2611_35 D14 · R17) */
+  onAddExtraParcels?: (orderShipmentId: number, invoiceNumbers: string[]) => Promise<boolean>;
 }
 
 const CHIP_BASE = 'px-4 py-2 text-sm font-medium rounded-full border transition-colors';
@@ -140,6 +145,8 @@ export function OrderDetailSummary({
   openParcelId,
   onSelectParcel,
   onChangeBox,
+  onDeleteParcel,
+  onAddExtraParcels,
 }: OrderDetailSummaryProps) {
   const openParcel = detail.parcels.find((parcel) => parcel.parcelId === openParcelId) ?? null;
   const ordererName = detail.ordererName?.trim() ?? '';
@@ -303,6 +310,14 @@ export function OrderDetailSummary({
                 <dl className="mt-3 divide-y divide-gray-200">
                   <Row label="택배사">{openParcel.carrierName ?? '-'}</Row>
                   <Row label="송장번호">{openParcel.invoiceNumber}</Row>
+                  <Row label="구분">
+                    <span className="inline-flex items-center gap-2">
+                      {parcelKindLabel(openParcel)}
+                      {onDeleteParcel && !openParcel.representative && openParcel.status !== 'PACKED' && (
+                        <Button size="sm" variant="danger" onClick={() => onDeleteParcel(openParcel)}>지우기</Button>
+                      )}
+                    </span>
+                  </Row>
                   <Row label="상태">{PARCEL_STATUS_LABELS[openParcel.status]}</Row>
                   <Row label="처리 시각">{formatDate(openParcel.packedAt)}</Row>
                   <Row label="상자">
@@ -334,6 +349,16 @@ export function OrderDetailSummary({
                     )}
                   </Row>
                 </dl>
+              )}
+
+              {onAddExtraParcels && openParcel && detail.parcels.some(
+                (p) => p.orderShipmentId === openParcel.orderShipmentId && p.representative
+              ) && (
+                <div className="mt-3">
+                  <ExtraParcelForm
+                    onSubmit={(numbers) => onAddExtraParcels(openParcel.orderShipmentId, numbers)}
+                  />
+                </div>
               )}
             </>
           )}

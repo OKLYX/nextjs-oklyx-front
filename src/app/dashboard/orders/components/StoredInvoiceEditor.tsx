@@ -6,6 +6,7 @@ import { Button } from '@/presentation/components/ui/Button';
 import type { ShippingLabelUseCase } from '@/application/usecases/ShippingLabelUseCase';
 import type { CarrierOption, StoredInvoice } from '@/application/dto/ShippingLabelDTOs';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { parseInvoiceLines } from '@/domain/entities/OrderEntity';
 import { InternalStageBadge } from './InternalStageBadge';
 import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
 
@@ -35,6 +36,8 @@ export function StoredInvoiceEditor({ useCase, externalOrderId, carrierOptions, 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [carrierValue, setCarrierValue] = useState('');
   const [invoiceValue, setInvoiceValue] = useState('');
+  // FEATURE_2611_35 D13: the 「나머지 상자 송장」 text — one invoice per line.
+  const [extraValue, setExtraValue] = useState('');
   const [savingId, setSavingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState('');
 
@@ -58,6 +61,7 @@ export function StoredInvoiceEditor({ useCase, externalOrderId, carrierOptions, 
     setEditingId(invoice.orderShipmentId);
     setCarrierValue(invoice.carrierCode ?? carrierOptions[0]?.deliveryCompanyCode ?? '');
     setInvoiceValue(invoice.invoiceNumber ?? '');
+    setExtraValue(invoice.extraInvoiceNumbers.join('\n'));
     setActionError('');
   };
 
@@ -65,7 +69,12 @@ export function StoredInvoiceEditor({ useCase, externalOrderId, carrierOptions, 
     try {
       setSavingId(invoice.orderShipmentId);
       setActionError('');
-      await useCase.changeReservedInvoice(invoice.orderShipmentId, carrierValue, invoiceValue.trim());
+      await useCase.changeReservedInvoice(
+        invoice.orderShipmentId,
+        carrierValue,
+        invoiceValue.trim(),
+        parseInvoiceLines(extraValue)
+      );
       setEditingId(null);
       setTick((t) => t + 1);
       onChanged();
@@ -100,6 +109,14 @@ export function StoredInvoiceEditor({ useCase, externalOrderId, carrierOptions, 
         aria-label="송장번호"
         className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
       />
+      <textarea
+        rows={2}
+        value={extraValue}
+        onChange={(e) => setExtraValue(e.target.value)}
+        aria-label="나머지 상자 송장"
+        placeholder="송장번호를 한 줄에 하나씩 입력하세요"
+        className="px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
+      />
       <Button
         size="sm"
         onClick={() => void save(invoice)}
@@ -132,6 +149,7 @@ export function StoredInvoiceEditor({ useCase, externalOrderId, carrierOptions, 
           body={
             <p className="text-xs text-gray-500">
               {carrierName(invoice.carrierCode)} · {invoice.invoiceNumber ?? '-'}
+              {invoice.extraInvoiceNumbers.length > 0 && ` 외 ${invoice.extraInvoiceNumbers.length}장`}
             </p>
           }
         />
@@ -173,7 +191,10 @@ export function StoredInvoiceEditor({ useCase, externalOrderId, carrierOptions, 
                 ) : (
                   <>
                     <td className="px-4 py-2 whitespace-nowrap">{carrierName(invoice.carrierCode)}</td>
-                    <td className="px-4 py-2 whitespace-nowrap">{invoice.invoiceNumber ?? '-'}</td>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      {invoice.invoiceNumber ?? '-'}
+                      {invoice.extraInvoiceNumbers.length > 0 && ` 외 ${invoice.extraInvoiceNumbers.length}장`}
+                    </td>
                     <td className="px-4 py-2 text-right">
                       {carrierOptions.length > 0 && (
                         <Button size="sm" variant="secondary" onClick={() => open(invoice)} disabled={savingId !== null}>

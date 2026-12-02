@@ -9,6 +9,8 @@
  *
  * ⚠️ This filter is on the <b>sale-date</b> axis, and every sales amount follows it, 「정산 추정 금액」 included
  * (FEATURE_2611_05 D6). The one cash-basis value is 「지급확정」, and its own small line 「기간 내 입금」 says so.
+ *
+ * The 「택배비 내역」 screen passes 「시작일」 · 「종료일」 as `startLabel` · `endLabel` (FEATURE_2611_35).
  */
 
 /** `yyyy-MM-dd` (로컬 기준). `toISOString()` 은 UTC 로 밀려 하루가 어긋난다. */
@@ -41,6 +43,15 @@ export function recentDaysRange(days: number): { from: string; to: string } {
   return { from: toDateInput(start), to: toDateInput(today) };
 }
 
+/** January 1st of this year ~ today (FEATURE_2611_35 D24). Not a preset button. */
+export function currentYearRange(): { from: string; to: string } {
+  const today = new Date();
+  return {
+    from: toDateInput(new Date(today.getFullYear(), 0, 1)),
+    to: toDateInput(today),
+  };
+}
+
 const PRESETS: { label: string; range: () => { from: string; to: string } }[] = [
   { label: '이번 달', range: currentMonthRange },
   { label: '지난 달', range: lastMonthRange },
@@ -54,9 +65,21 @@ interface PeriodFilterProps {
   onChange: (from: string, to: string) => void;
   /** 오른쪽에 붙는 추가 컨트롤(판매자 select · 채널 교차 토글 등). */
   children?: React.ReactNode;
+  /** Label of the start date — default 「판매일 시작」. */
+  startLabel?: string;
+  /** Label of the end date — default 「판매일 종료」. */
+  endLabel?: string;
 }
 
-export function PeriodFilter({ from, to, isLoading, onChange, children }: PeriodFilterProps) {
+export function PeriodFilter({
+  from,
+  to,
+  isLoading,
+  onChange,
+  children,
+  startLabel = '판매일 시작',
+  endLabel = '판매일 종료',
+}: PeriodFilterProps) {
   const isPresetActive = (preset: (typeof PRESETS)[number]) => {
     const range = preset.range();
     return range.from === from && range.to === to;
@@ -65,7 +88,7 @@ export function PeriodFilter({ from, to, isLoading, onChange, children }: Period
   return (
     <div className="bg-white rounded-lg shadow px-6 py-4 flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-gray-700">판매일 시작</label>
+        <label className="text-sm font-medium text-gray-700">{startLabel}</label>
         <input
           type="date"
           value={from}
@@ -77,7 +100,7 @@ export function PeriodFilter({ from, to, isLoading, onChange, children }: Period
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-gray-700">판매일 종료</label>
+        <label className="text-sm font-medium text-gray-700">{endLabel}</label>
         <input
           type="date"
           value={to}
