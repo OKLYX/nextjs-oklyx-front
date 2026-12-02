@@ -152,4 +152,12 @@ export class OrderUseCase {
   async getParcelOrderDetail(parcelId: number): Promise<OrderDetail> {
     return this.repository.getParcelOrderDetail(parcelId);
   }
+
+  async addExtraParcels(orderShipmentId: number, invoiceNumbers: string[]): Promise<void> {
+    return this.repository.addExtraParcels(orderShipmentId, invoiceNumbers);
+  }
+
+  async deleteParcel(parcelId: number): Promise<void> {
+    return this.repository.deleteParcel(parcelId);
+  }
 }

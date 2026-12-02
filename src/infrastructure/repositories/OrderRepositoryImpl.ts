@@ -215,4 +215,14 @@ export class OrderRepositoryImpl implements OrderRepository {
     const response = await axiosInstance.get(`/api/admin/packing/parcels/${parcelId}/order`);
     return response.data.data;
   }
+
+  // Adds 「나머지 상자 송장」 to a delivery bundle — kept only here, never sent to the marketplace (FEATURE_2611_35 D14).
+  async addExtraParcels(orderShipmentId: number, invoiceNumbers: string[]): Promise<void> {
+    await axiosInstance.post('/api/admin/shipment-parcels', { orderShipmentId, invoiceNumbers });
+  }
+
+  // Deletes one non-representative invoice record before packing (FEATURE_2611_35 D19 · D22).
+  async deleteParcel(parcelId: number): Promise<void> {
+    await axiosInstance.delete(`/api/admin/shipment-parcels/${parcelId}`);
+  }
 }

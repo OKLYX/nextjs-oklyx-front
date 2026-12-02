@@ -75,9 +75,10 @@ export class ShippingLabelUseCase {
   async changeReservedInvoice(
     orderShipmentId: number,
     deliveryCompanyCode: string,
-    invoiceNumber: string
+    invoiceNumber: string,
+    extraInvoiceNumbers?: string[]
   ): Promise<StoredInvoice> {
-    return this.repository.changeReservedInvoice(orderShipmentId, deliveryCompanyCode, invoiceNumber);
+    return this.repository.changeReservedInvoice(orderShipmentId, deliveryCompanyCode, invoiceNumber, extraInvoiceNumbers);
   }
 
   async reserveStored(orderItemIds: number[], executeAt: string): Promise<ReservationCreateResult> {

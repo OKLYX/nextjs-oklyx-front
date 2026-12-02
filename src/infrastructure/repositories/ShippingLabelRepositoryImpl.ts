@@ -133,11 +133,14 @@ export class ShippingLabelRepositoryImpl implements ShippingLabelRepository {
   async changeReservedInvoice(
     orderShipmentId: number,
     deliveryCompanyCode: string,
-    invoiceNumber: string
+    invoiceNumber: string,
+    extraInvoiceNumbers?: string[]
   ): Promise<StoredInvoice> {
+    // Omitting the key keeps the stored extra invoices as they are (FEATURE_2611_35 R7).
     const response = await axiosInstance.put(`/api/admin/reserved-shipments/shipments/${orderShipmentId}/invoice`, {
       deliveryCompanyCode,
       invoiceNumber,
+      ...(extraInvoiceNumbers !== undefined ? { extraInvoiceNumbers } : {}),
     });
     return response.data.data;
   }

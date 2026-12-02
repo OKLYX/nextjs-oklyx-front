@@ -6,7 +6,7 @@ import { Spinner } from '@/presentation/components/Spinner';
 import { Lock } from 'lucide-react';
 import { addressHead } from '@/infrastructure/utils/address';
 import type { OrderDetail, OrderDetailParcel, OrderItem, OrderStatus } from '@/domain/entities/OrderEntity';
-import { getOrderStatusLabel, isAlreadyShipped, orderNetAmount } from '@/domain/entities/OrderEntity';
+import { getOrderStatusLabel, isAlreadyShipped, orderNetAmount, parseInvoiceLines } from '@/domain/entities/OrderEntity';
 import type { InternalStage } from '@/domain/entities/OrderEntity';
 import type { ShippingLabelUseCase } from '@/application/usecases/ShippingLabelUseCase';
 import type { OrderUseCase } from '@/application/usecases/OrderUseCase';
@@ -20,6 +20,7 @@ import type {
   OrderRefreshResult,
 } from '@/application/dto/OrderDTOs';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { toast } from '@/infrastructure/stores/toastStore';
 import type {
   CarrierOption,
   ManualShipmentRequest,
@@ -241,6 +242,8 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
   const [carrierOptions, setCarrierOptions] = useState<CarrierOption[]>([]);
   const [carrierCode, setCarrierCode] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
+  // FEATURE_2611_35 D3 · R5: the 「나머지 상자 송장」 text — one invoice per line, kept only here.
+  const [extraInvoiceText, setExtraInvoiceText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [result, setResult] = useState<ManualShipmentResult | null>(null);
@@ -303,6 +306,9 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
   const [detailReloadTick, setDetailReloadTick] = useState(0);
   // The chip the user picked; before a pick the first chip is open (D28).
   const [pickedParcelId, setPickedParcelId] = useState<number | null>(null);
+  // FEATURE_2611_35 D19 · D22: the invoice record waiting for the [지우기] confirm.
+  const [deleteTarget, setDeleteTarget] = useState<OrderDetailParcel | null>(null);
+  const [isDeletingParcel, setIsDeletingParcel] = useState(false);
 
   // Order detail load — independent of the action areas, which render as before. The drawn content stays while a
   // re-read is in flight; the new response replaces it.
@@ -717,16 +723,21 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
     if (carrierCode === '') return;
     // orderItemId is our order_item PK (`order.id`) — the visible `order.externalItemId`
     // (Coupang vendorItemId) would fail silently. Same value previewRowsByOrder takes.
+    // FEATURE_2611_35 D3: the extra invoices go only with a first send, never with an invoice edit.
+    const extras = isShipped ? [] : parseInvoiceLines(extraInvoiceText);
     void submitManual({
       orderItemId: order.id,
       deliveryCompanyCode: carrierCode,
       invoiceNumber: invoiceNumber.trim(),     // D15: trim only, no format check
+      ...(extras.length > 0 ? { extraInvoiceNumbers: extras } : {}),
     });
   };
 
   // FEATURE_2610_17 / D64: 「일부 줄만 보내기」 · 「한 줄을 송장 여러 장으로」 go through the same endpoint.
   const handleElevenstModeSubmit = (submit: ElevenstSplitSubmit) => {
     if (elevenstMode === 'ALL') return;
+    // FEATURE_2611_35 D12 · R6: 'SPLIT' never sends extra invoices.
+    const extras = elevenstMode === 'PARTIAL' ? parseInvoiceLines(extraInvoiceText) : [];
     void submitManual({
       orderItemId: order.id,
       deliveryCompanyCode: submit.carrierCode,
@@ -734,7 +745,37 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
       mode: elevenstMode,
       orderItemIds: submit.orderItemIds,
       splits: submit.splits,
+      ...(extras.length > 0 ? { extraInvoiceNumbers: extras } : {}),
     });
+  };
+
+  // FEATURE_2611_35 D14: adds 「나머지 상자 송장」 to the open chip's delivery bundle, then re-reads the detail.
+  const handleAddExtraParcels = async (orderShipmentId: number, invoiceNumbers: string[]): Promise<boolean> => {
+    try {
+      await orderUseCase.addExtraParcels(orderShipmentId, invoiceNumbers);
+      toast.success('나머지 상자 송장을 추가했습니다.');
+      setDetailReloadTick((tick) => tick + 1);
+      return true;
+    } catch (err) {
+      toast.error(extractErrorMessage(err, '나머지 상자 송장을 추가하지 못했습니다.'));
+      return false;
+    }
+  };
+
+  // FEATURE_2611_35 D19 · D22: deletes the confirmed invoice record — only ours, the marketplace is untouched.
+  const handleDeleteParcel = async () => {
+    if (deleteTarget == null) return;
+    try {
+      setIsDeletingParcel(true);
+      await orderUseCase.deleteParcel(deleteTarget.parcelId);
+      toast.success('송장을 지웠습니다.');
+      setDetailReloadTick((tick) => tick + 1);
+    } catch (err) {
+      toast.error(extractErrorMessage(err, '송장을 지우지 못했습니다.'));
+    } finally {
+      setIsDeletingParcel(false);
+      setDeleteTarget(null);
+    }
   };
 
   /** [입고완료 처리] of a reserved-sale 11st line (D67) — the raw status is left to the next sync. */
@@ -1268,6 +1309,27 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                   </div>
                   )}
 
+                  {/* FEATURE_2611_35 D3 · D12: the 「나머지 상자 송장」 — not for an invoice edit or an 11st split send. */}
+                  {!isShipped && elevenstMode !== 'SPLIT' && (
+                    <div className="mt-3">
+                      <label htmlFor="extra-invoice-numbers" className="block text-sm font-medium text-gray-700">
+                        나머지 상자 송장
+                      </label>
+                      <textarea
+                        id="extra-invoice-numbers"
+                        rows={3}
+                        value={extraInvoiceText}
+                        onChange={(e) => setExtraInvoiceText(e.target.value)}
+                        placeholder="송장번호를 한 줄에 하나씩 입력하세요"
+                        disabled={isInputDisabled}
+                        className="mt-1 w-full max-w-md px-3 py-2 border border-gray-300 rounded-lg text-sm disabled:bg-gray-100"
+                      />
+                      <p className="mt-1 text-xs text-gray-500">
+                        마켓에는 대표 송장 1장만 보내고, 나머지는 택배비 계산을 위해 우리 시스템에만 저장합니다.
+                      </p>
+                    </div>
+                  )}
+
                   {/* A load failure and an empty list need different words — telling someone whose
                       carriers are registered to go register them sends them to the wrong screen. */}
                   {carrierLoadFailed ? (
@@ -1543,6 +1605,8 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                 highlightLineId={order.id}
                 openParcelId={openChipOf(detail, pickedParcelId)}
                 onSelectParcel={setPickedParcelId}
+                onDeleteParcel={isAdmin ? setDeleteTarget : undefined}
+                onAddExtraParcels={isAdmin ? handleAddExtraParcels : undefined}
               />
             </div>
           )}
@@ -1579,6 +1643,17 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
           isDangerous
           onConfirm={() => void handleStockConfirm()}
           onCancel={() => setStockConfirmOpen(false)}
+        />
+        <ConfirmDialog
+          nested
+          isDangerous
+          isOpen={deleteTarget != null}
+          title="송장 지우기"
+          message={`${deleteTarget?.invoiceNumber ?? ''} 송장을 지웁니다. 마켓과 택배사에는 영향이 없습니다.`}
+          confirmText="지우기"
+          isLoading={isDeletingParcel}
+          onConfirm={() => void handleDeleteParcel()}
+          onCancel={() => setDeleteTarget(null)}
         />
         {isLotteonEditOpen && (
           <LotteonInvoiceEditModal
