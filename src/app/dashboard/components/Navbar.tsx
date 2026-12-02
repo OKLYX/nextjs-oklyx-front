@@ -187,6 +187,7 @@ export function Navbar({ collapsible = false, pinned = false }: NavbarProps) {
       adminOnly: true,
       items: [
         { href: ROUTES.SALES_SUMMARY, label: '매출' },
+        { href: ROUTES.SETTLEMENT_SHIPPING_COSTS, label: '택배비 내역' },
         { href: ROUTES.SETTLEMENT_PAYOUTS, label: '정산 내역' },
         // FEATURE_2610_19 D51 · D53 · D148 ②: two or more sellers, whatever the stock link.
         ...(sellerCount !== null && sellerCount >= 2

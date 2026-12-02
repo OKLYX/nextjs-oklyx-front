@@ -87,6 +87,8 @@ export const ROUTES = {
   SETTLEMENT_PAYOUT_DETAIL: (id: number | string) => `/dashboard/sales/settlement/${id}` as const,
   // FEATURE_2610_19 D51: 「정산관리 > 사업자 간 채무」.
   SETTLEMENT_SELLER_DEBTS: '/dashboard/sales/seller-debts' as const,
+  // FEATURE_2611_35 D8: 「정산관리 > 택배비 내역」.
+  SETTLEMENT_SHIPPING_COSTS: '/dashboard/sales/shipping-costs' as const,
   PROCESSING_PRESETS: '/dashboard/processing-presets' as const,
   PROCESSING_PRESET_NEW: '/dashboard/processing-presets/new' as const,
   PROCESSING_PRESET_EDIT: (id: number | string) => `/dashboard/processing-presets/${id}` as const,
