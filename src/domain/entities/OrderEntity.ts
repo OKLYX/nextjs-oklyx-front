@@ -151,6 +151,10 @@ export interface OrderDetailParcel {
   boxPackageId: number | null;
   /** Only for 「포장 완료」, otherwise empty (D37) — merged per product */
   items: OrderDetailParcelItem[];
+  /** The delivery bundle (order shipment) id this invoice record belongs to (FEATURE_2611_35) */
+  orderShipmentId: number;
+  /** true = the representative invoice sent to the marketplace (FEATURE_2611_35 D27) */
+  representative: boolean;
 }
 
 export interface OrderDetailParcelItem {
@@ -171,6 +175,17 @@ export const PARCEL_STATUS_LABELS: Record<ParcelStatus, string> = {
 /** Chip text = the whole invoice number + the status, e.g. 「123456789012 · 포장 완료」 (D29). */
 export const parcelChipLabel = (parcel: Pick<OrderDetailParcel, 'invoiceNumber' | 'status'>): string =>
   `${parcel.invoiceNumber} · ${PARCEL_STATUS_LABELS[parcel.status]}`;
+
+/** Splits the 「나머지 상자 송장」 text into invoices — one per line, trimmed, blank lines dropped (FEATURE_2611_35 R5). */
+export const parseInvoiceLines = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+
+/** The 「구분」 text of an invoice record (FEATURE_2611_35 R16). */
+export const parcelKindLabel = (parcel: Pick<OrderDetailParcel, 'representative'>): string =>
+  parcel.representative ? '대표 송장' : '나머지 상자 송장';
 
 /**
  * 「판매처」 text (D35) — the one source for the order detail, the order list (`OrderTable`) and the claim list (`ClaimTable`) (FEATURE_2611_24 / D15).

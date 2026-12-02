@@ -27,7 +27,12 @@ export interface ShippingLabelRepository {
   changeReservationTime(itemId: number, executeAt: string): Promise<ReservedShipmentRow>;
   retryReservation(itemId: number): Promise<ReservedShipmentRow>;
   getStoredInvoices(externalOrderId: string): Promise<StoredInvoice[]>;
-  changeReservedInvoice(orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string): Promise<StoredInvoice>;
+  changeReservedInvoice(
+    orderShipmentId: number,
+    deliveryCompanyCode: string,
+    invoiceNumber: string,
+    extraInvoiceNumbers?: string[]
+  ): Promise<StoredInvoice>;
   reserveStored(orderItemIds: number[], executeAt: string): Promise<ReservationCreateResult>;
   shipStoredNow(orderItemIds: number[]): Promise<ShipmentConfirmResult>;
 }
