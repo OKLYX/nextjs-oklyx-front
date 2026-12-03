@@ -1,6 +1,6 @@
 import { TableCard } from '@/presentation/components/ui/TableCard';
 import { formatParcelCount } from '@/domain/entities/PackingSavingsEntity';
-import type { ShippingCostCounts } from '@/domain/entities/ShippingCostEntity';
+import type { ShippingCostCounts, ShippingCostUnknownParams } from '@/domain/entities/ShippingCostEntity';
 import { formatKrw } from '@/infrastructure/utils/money';
 
 /** One row of the 「택배비 내역」 table — `total` = 「전체」, `group` = a seller, `item` = a channel or a date. */
@@ -9,6 +9,8 @@ export interface ShippingCostTableRow {
   label: string;
   level: 'total' | 'group' | 'item';
   counts: ShippingCostCounts;
+  /** What its 「금액 모름」 number counted (FEATURE_2612_01 R8). */
+  unknownScope: ShippingCostUnknownParams;
 }
 
 const ROW_CLASS: Record<ShippingCostTableRow['level'], string> = {
@@ -21,6 +23,7 @@ const parcels = (value: number): string => `${formatParcelCount(value)}건`;
 
 /**
  * Presentational table of the 「택배비 내역」 screen (FEATURE_2611_35 D23 · D25). Values are drawn as the server sent them.
+ * A non-zero 「금액 모름」 number is a button that opens its parcel list (FEATURE_2612_01 D2).
  */
 export function ShippingCostTable({
   rows,
@@ -28,12 +31,14 @@ export function ShippingCostTable({
   isLoading,
   isEmpty,
   error,
+  onOpenUnknown,
 }: {
   rows: ShippingCostTableRow[];
   firstColumn: string;
   isLoading: boolean;
   isEmpty: boolean;
   error: string;
+  onOpenUnknown: (row: ShippingCostTableRow) => void;
 }) {
   return (
     <TableCard
@@ -58,7 +63,15 @@ export function ShippingCostTable({
               <td className={`px-4 py-3 ${row.level === 'item' ? 'pl-8' : ''}`}>{row.label}</td>
               <td className="px-4 py-3 text-right">{parcels(row.counts.packedCount)}</td>
               <td className="px-4 py-3 text-right">{formatKrw(row.counts.amount)}</td>
-              <td className="px-4 py-3 text-right">{parcels(row.counts.unknownAmountCount)}</td>
+              <td className="px-4 py-3 text-right">
+                {row.counts.unknownAmountCount > 0 ? (
+                  <button type="button" onClick={() => onOpenUnknown(row)} className="text-blue-600 hover:underline">
+                    {parcels(row.counts.unknownAmountCount)}
+                  </button>
+                ) : (
+                  parcels(row.counts.unknownAmountCount)
+                )}
+              </td>
               <td className="px-4 py-3 text-right">{parcels(row.counts.unpackedCount)}</td>
             </tr>
           ))}

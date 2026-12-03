@@ -54,6 +54,49 @@ export interface ShippingCostDateParams {
   accountId: number | null;
 }
 
+/** Range of one clicked 「금액 모름」 number (FEATURE_2612_01 R8). */
+export interface ShippingCostUnknownParams {
+  from: string;
+  to: string;
+  sellerId: number | null;
+  accountId: number | null;
+}
+
+/** One row of GET /api/admin/shipping-costs/unknown-amounts (FEATURE_2612_01 §3-4). */
+export interface ShippingCostUnknownRow {
+  parcelId: number;
+  packedDate: string;
+  sellerName: string;
+  platform: string;
+  accountAlias: string | null;
+  externalOrderId: string;
+  invoiceNumber: string;
+  carrierCode: string | null;
+  carrierName: string | null;
+  reason: string;
+  reasonText: string;
+  carrierPickable: boolean;
+}
+
+/** The day or the month (cut to the period) of a date row — the range its 「금액 모름」 number counted (FEATURE_2612_01 R8). */
+export const unknownPeriodRange = (
+  period: string,
+  unit: ShippingCostUnit,
+  from: string,
+  to: string
+): { from: string; to: string } => {
+  if (unit === 'DAY') return { from: period, to: period };
+  const [year, month] = period.split('-').map(Number);
+  // Day 0 of the next month = the last day of this month (leap years included).
+  const lastDay = new Date(year, month, 0).getDate();
+  const monthStart = `${period}-01`;
+  const monthEnd = `${period}-${String(lastDay).padStart(2, '0')}`;
+  return {
+    from: monthStart > from ? monthStart : from,
+    to: monthEnd < to ? monthEnd : to,
+  };
+};
+
 /** Adds the four values of the rows — the 「전체」 row of the date view. */
 export const sumShippingCostCounts = (rows: ShippingCostCounts[]): ShippingCostCounts =>
   rows.reduce<ShippingCostCounts>(

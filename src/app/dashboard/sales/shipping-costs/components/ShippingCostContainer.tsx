@@ -6,9 +6,11 @@ import { ShippingCostUseCase } from '@/application/usecases/ShippingCostUseCase'
 import { ShippingCostRepositoryImpl } from '@/infrastructure/repositories/ShippingCostRepositoryImpl';
 import {
   sumShippingCostCounts,
+  unknownPeriodRange,
   type ShippingCostByChannel,
   type ShippingCostDateRow,
   type ShippingCostUnit,
+  type ShippingCostUnknownParams,
 } from '@/domain/entities/ShippingCostEntity';
 import { salesChannelLabel } from '@/domain/entities/OrderEntity';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
@@ -18,6 +20,7 @@ import {
   currentYearRange,
 } from '../../components/PeriodFilter';
 import { ShippingCostTable, type ShippingCostTableRow } from './ShippingCostTable';
+import { UnknownAmountPanel } from './UnknownAmountPanel';
 
 type ShippingCostView = 'CHANNEL' | 'DATE';
 
@@ -40,6 +43,7 @@ const SELECT_CLASS =
  * - 「월별」 sets the period to this year, 「일별」 back to this month (D24). Changing the seller resets the channel.
  * - The by-channel call always runs — its sellers and channels fill the two selects of the date view.
  * - Amounts are the server's values; the screen only adds rows for the date view's 「전체」.
+ * - A non-zero 「금액 모름」 number opens UnknownAmountPanel under the table for that row's range (FEATURE_2612_01 D2 · R8); changing the view or a filter closes it.
  */
 export function ShippingCostContainer() {
   const useCase = useMemo(() => new ShippingCostUseCase(new ShippingCostRepositoryImpl()), []);
@@ -56,6 +60,7 @@ export function ShippingCostContainer() {
   const [dateRows, setDateRows] = useState<ShippingCostDateRow[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [unknownTarget, setUnknownTarget] = useState<{ label: string; scope: ShippingCostUnknownParams } | null>(null);
 
   // Only the latest request's result is applied — quick clicks may answer out of order.
   const requestIdRef = useRef(0);
@@ -92,6 +97,7 @@ export function ShippingCostContainer() {
   const handlePeriodChange = useCallback((nextFrom: string, nextTo: string) => {
     setFrom(nextFrom);
     setTo(nextTo);
+    setUnknownTarget(null);
   }, []);
 
   const pickUnit = (next: ShippingCostUnit) => {
@@ -99,11 +105,13 @@ export function ShippingCostContainer() {
     setUnit(next);
     setFrom(range.from);
     setTo(range.to);
+    setUnknownTarget(null);
   };
 
   const pickSeller = (next: number | null) => {
     setSellerId(next);
     setAccountId(null);
+    setUnknownTarget(null);
   };
 
   const sellers = useMemo(() => byChannel?.sellers ?? [], [byChannel]);
@@ -123,34 +131,44 @@ export function ShippingCostContainer() {
           label: '전체',
           level: 'total',
           counts: sumShippingCostCounts(dateRows.map((r) => r.counts)),
+          unknownScope: { from, to, sellerId, accountId },
         },
         ...dateRows.map<ShippingCostTableRow>((r) => ({
           key: `date:${r.period}`,
           label: r.period,
           level: 'item',
           counts: r.counts,
+          unknownScope: { ...unknownPeriodRange(r.period, unit, from, to), sellerId, accountId },
         })),
       ];
     }
     if (!byChannel) return [];
     return [
-      { key: 'total', label: '전체', level: 'total', counts: byChannel.total },
+      {
+        key: 'total',
+        label: '전체',
+        level: 'total',
+        counts: byChannel.total,
+        unknownScope: { from, to, sellerId: null, accountId: null },
+      },
       ...byChannel.sellers.flatMap<ShippingCostTableRow>((seller) => [
         {
           key: `seller:${seller.sellerId}`,
           label: seller.sellerName,
           level: 'group',
           counts: seller.counts,
+          unknownScope: { from, to, sellerId: seller.sellerId, accountId: null },
         },
         ...seller.channels.map<ShippingCostTableRow>((channel) => ({
           key: `channel:${seller.sellerId}:${channel.accountId}`,
           label: salesChannelLabel(channel.platform, channel.accountAlias),
           level: 'item',
           counts: channel.counts,
+          unknownScope: { from, to, sellerId: seller.sellerId, accountId: channel.accountId },
         })),
       ]),
     ];
-  }, [view, byChannel, dateRows]);
+  }, [view, byChannel, dateRows, from, to, unit, sellerId, accountId]);
 
   const invalidRange = Boolean(from && to && from > to);
   const isEmpty = view === 'DATE' ? false : sellers.length === 0;
@@ -161,7 +179,10 @@ export function ShippingCostContainer() {
         <button
           type="button"
           disabled={isLoading}
-          onClick={() => setView('CHANNEL')}
+          onClick={() => {
+            setView('CHANNEL');
+            setUnknownTarget(null);
+          }}
           className={chipClass(view === 'CHANNEL')}
         >
           판매자 · 채널별
@@ -169,7 +190,10 @@ export function ShippingCostContainer() {
         <button
           type="button"
           disabled={isLoading}
-          onClick={() => setView('DATE')}
+          onClick={() => {
+            setView('DATE');
+            setUnknownTarget(null);
+          }}
           className={chipClass(view === 'DATE')}
         >
           날짜별
@@ -225,7 +249,10 @@ export function ShippingCostContainer() {
               <select
                 value={accountId ?? ''}
                 disabled={isLoading}
-                onChange={(e) => setAccountId(Number(e.target.value) || null)}
+                onChange={(e) => {
+                  setAccountId(Number(e.target.value) || null);
+                  setUnknownTarget(null);
+                }}
                 className={SELECT_CLASS}
               >
                 <option value="">전체 채널</option>
@@ -256,7 +283,22 @@ export function ShippingCostContainer() {
         isLoading={isLoading}
         isEmpty={isEmpty}
         error={error}
+        onOpenUnknown={(row) => {
+          if (invalidRange || !from || !to) return;
+          setUnknownTarget({ label: row.label, scope: row.unknownScope });
+        }}
       />
+
+      {unknownTarget && (
+        <UnknownAmountPanel
+          key={`${unknownTarget.scope.from}|${unknownTarget.scope.to}|${unknownTarget.scope.sellerId ?? ''}|${unknownTarget.scope.accountId ?? ''}`}
+          title={unknownTarget.label}
+          scope={unknownTarget.scope}
+          useCase={useCase}
+          onClose={() => setUnknownTarget(null)}
+          onChanged={() => void load()}
+        />
+      )}
     </PageContainer>
   );
 }
