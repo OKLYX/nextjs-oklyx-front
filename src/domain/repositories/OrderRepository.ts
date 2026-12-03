@@ -50,4 +50,6 @@ export interface OrderRepository {
   addExtraParcels(orderShipmentId: number, invoiceNumbers: string[]): Promise<void>;
   registerMarketDirectInvoice(orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string): Promise<void>;
   deleteParcel(parcelId: number): Promise<void>;
+  /** Writes a carrier picked by hand on parcels; null = back to 「택배사 모름」 (FEATURE_2612_01 R1 · D17) */
+  assignParcelCarrier(parcelIds: number[], carrierCode: string | null): Promise<void>;
 }

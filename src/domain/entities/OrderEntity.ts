@@ -159,6 +159,10 @@ export interface OrderDetailParcel {
   marketDirectDelivery: boolean;
   /** Representative row with 777777777777 — the 「실제 송장 등록(업체직송 처리)」 button shows (FEATURE_2612_02 D20) */
   marketDirectPlaceholder: boolean;
+  /** Marketplace carrier code — the current value of the carrier picker (FEATURE_2612_01 §3-3) */
+  carrierCode: string | null;
+  /** true = an admin may pick this parcel's carrier (FEATURE_2612_01 R2) — never recomputed on screen */
+  carrierPickable: boolean;
 }
 
 export interface OrderDetailParcelItem {

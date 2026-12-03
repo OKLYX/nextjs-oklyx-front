@@ -14,6 +14,7 @@ import {
 import { unexpandedReasonLabel } from '@/domain/entities/StockEntity';
 import { ExtraParcelForm } from './ExtraParcelForm';
 import { MarketDirectInvoiceForm } from './MarketDirectInvoiceForm';
+import { ParcelCarrierSelect } from './ParcelCarrierSelect';
 
 interface OrderDetailSummaryProps {
   detail: OrderDetail;
@@ -38,6 +39,8 @@ interface OrderDetailSummaryProps {
   carrierOptions?: CarrierOption[];
   /** 「실제 송장 등록(업체직송 처리)」 of each 777777777777 representative — omitted = no form (FEATURE_2612_02 D10 · D20) */
   onRegisterMarketDirect?: (orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string) => Promise<boolean>;
+  /** Carrier picker of a parcel whose carrier is empty or was picked by hand — omitted = text only (FEATURE_2612_01 D10 ② · R11) */
+  onPickCarrier?: (parcel: OrderDetailParcel, carrierCode: string | null) => Promise<boolean>;
 }
 
 const CHIP_BASE = 'px-4 py-2 text-sm font-medium rounded-full border transition-colors';
@@ -155,6 +158,7 @@ export function OrderDetailSummary({
   onAddExtraParcels,
   carrierOptions,
   onRegisterMarketDirect,
+  onPickCarrier,
 }: OrderDetailSummaryProps) {
   const openParcel = detail.parcels.find((parcel) => parcel.parcelId === openParcelId) ?? null;
   const ordererName = detail.ordererName?.trim() ?? '';
@@ -330,7 +334,22 @@ export function OrderDetailSummary({
 
               {openParcel && (
                 <dl className="mt-3 divide-y divide-gray-200">
-                  <Row label="택배사">{openParcel.carrierName ?? '-'}</Row>
+                  {onPickCarrier && openParcel.carrierPickable ? (
+                    <Row label="택배사">
+                      <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                        {openParcel.carrierName ?? '-'}
+                        <ParcelCarrierSelect
+                          key={openParcel.parcelId}
+                          platform={detail.platform}
+                          value={openParcel.carrierCode}
+                          disabled={false}
+                          onSubmit={(code) => onPickCarrier(openParcel, code)}
+                        />
+                      </span>
+                    </Row>
+                  ) : (
+                    <Row label="택배사">{openParcel.carrierName ?? '-'}</Row>
+                  )}
                   <Row label="송장번호">{openParcel.invoiceNumber}</Row>
                   <Row label="구분">
                     <span className="inline-flex items-center gap-2">
