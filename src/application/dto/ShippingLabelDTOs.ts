@@ -73,6 +73,8 @@ export interface ManualShipmentRequest {
   records?: ManualShipmentRecordChoice[];
   // FEATURE_2611_35 D3: the 「나머지 상자 송장」 — kept only here, never sent to the marketplace; sent only when non-empty.
   extraInvoiceNumbers?: string[];
+  // FEATURE_2612_02 D5 ①: Coupang only — DIRECT · 777777777777 go to Coupang, the typed invoice stays here; sent only when true.
+  marketDirectDelivery?: boolean;
 }
 
 /** One invoice of an 11st 'SPLIT' send — its quantities add up to the line's order quantity (D64). */
@@ -93,6 +95,8 @@ export interface ManualShipmentResult {
   resultStatus: OrderStatus | null;
   // LotteON invoice edit: one outcome per chosen record, in request order. Absent on an older server — read with `?? []`.
   records?: ManualShipmentRecordOutcome[];
+  // FEATURE_2612_02 D5 ① · D15: true = a market-direct send or a local edit of a market-direct bundle (Coupang not called). Absent on an older server.
+  marketDirectDelivery?: boolean;
 }
 
 /** One chosen LotteON record of an invoice edit — (product line, process number) (FEATURE_2611_23 / D19). */

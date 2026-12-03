@@ -1,17 +1,19 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Button } from '@/presentation/components/ui/Button';
 import { getProductThumbUrl } from '@/infrastructure/utils/imageUrl';
 import { resolveThumbUrl } from '@/infrastructure/utils/thumbUrl';
 import { ROUTES } from '@/config/routes';
 import { CopyIdButton } from '@/app/dashboard/master-products/[id]/components/CopyIdButton';
+import type { CarrierOption } from '@/application/dto/ShippingLabelDTOs';
 import type { OrderDetail, OrderDetailParcel, OrderItem, OrderLineMaster } from '@/domain/entities/OrderEntity';
 import {
-  PARCEL_STATUS_LABELS, getOrderStatusLabel, orderNetAmount, parcelChipLabel, parcelKindLabel, salesChannelLabel,
+  MARKET_DIRECT_BADGE, PARCEL_STATUS_LABELS, getOrderStatusLabel, orderNetAmount, parcelChipLabel, parcelKindLabel, salesChannelLabel,
 } from '@/domain/entities/OrderEntity';
 import { unexpandedReasonLabel } from '@/domain/entities/StockEntity';
 import { ExtraParcelForm } from './ExtraParcelForm';
+import { MarketDirectInvoiceForm } from './MarketDirectInvoiceForm';
 
 interface OrderDetailSummaryProps {
   detail: OrderDetail;
@@ -32,6 +34,10 @@ interface OrderDetailSummaryProps {
   onDeleteParcel?: (parcel: OrderDetailParcel) => void;
   /** 「나머지 상자 송장 추가」 of the open chip's bundle — omitted = no form (FEATURE_2611_35 D14 · R17) */
   onAddExtraParcels?: (orderShipmentId: number, invoiceNumbers: string[]) => Promise<boolean>;
+  /** Carrier choices of the 「실제 송장 등록(업체직송 처리)」 form — passed together with onRegisterMarketDirect */
+  carrierOptions?: CarrierOption[];
+  /** 「실제 송장 등록(업체직송 처리)」 of each 777777777777 representative — omitted = no form (FEATURE_2612_02 D10 · D20) */
+  onRegisterMarketDirect?: (orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string) => Promise<boolean>;
 }
 
 const CHIP_BASE = 'px-4 py-2 text-sm font-medium rounded-full border transition-colors';
@@ -147,6 +153,8 @@ export function OrderDetailSummary({
   onChangeBox,
   onDeleteParcel,
   onAddExtraParcels,
+  carrierOptions,
+  onRegisterMarketDirect,
 }: OrderDetailSummaryProps) {
   const openParcel = detail.parcels.find((parcel) => parcel.parcelId === openParcelId) ?? null;
   const ordererName = detail.ordererName?.trim() ?? '';
@@ -287,6 +295,14 @@ export function OrderDetailSummary({
 
         <section className="max-md:order-3">
           <h4 className="text-sm font-semibold text-gray-900">송장</h4>
+          {onRegisterMarketDirect && carrierOptions && detail.parcels.filter((p) => p.marketDirectPlaceholder).map((p) => (
+            <div key={p.parcelId} className="mt-3">
+              <MarketDirectInvoiceForm
+                carrierOptions={carrierOptions}
+                onSubmit={(code, invoice) => onRegisterMarketDirect(p.orderShipmentId, code, invoice)}
+              />
+            </div>
+          ))}
           {detail.parcels.length === 0 ? (
             <p className="mt-3 text-sm text-gray-500">
               {fullyCanceled ? '취소된 주문이라 송장이 없습니다.' : '아직 송장이 없습니다.'}
@@ -295,14 +311,20 @@ export function OrderDetailSummary({
             <>
               <div className="mt-3 flex flex-wrap gap-2">
                 {detail.parcels.map((parcel) => (
-                  <button
-                    key={parcel.parcelId}
-                    type="button"
-                    onClick={() => onSelectParcel(parcel.parcelId)}
-                    className={`${CHIP_BASE} ${parcel.parcelId === openParcelId ? CHIP_ACTIVE : CHIP_IDLE}`}
-                  >
-                    {parcelChipLabel(parcel)}
-                  </button>
+                  <Fragment key={parcel.parcelId}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectParcel(parcel.parcelId)}
+                      className={`${CHIP_BASE} ${parcel.parcelId === openParcelId ? CHIP_ACTIVE : CHIP_IDLE}`}
+                    >
+                      {parcelChipLabel(parcel)}
+                    </button>
+                    {detail.admin && parcel.marketDirectDelivery && parcel.representative && (
+                      <span className="self-center rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900">
+                        {MARKET_DIRECT_BADGE}
+                      </span>
+                    )}
+                  </Fragment>
                 ))}
               </div>
 

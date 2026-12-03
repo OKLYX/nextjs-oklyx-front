@@ -155,6 +155,10 @@ export interface OrderDetailParcel {
   orderShipmentId: number;
   /** true = the representative invoice sent to the marketplace (FEATURE_2611_35 D27) */
   representative: boolean;
+  /** The bundle was sent to Coupang as market-direct — show the 「업체직송 처리」 badge next to the representative (FEATURE_2612_02 D4) */
+  marketDirectDelivery: boolean;
+  /** Representative row with 777777777777 — the 「실제 송장 등록(업체직송 처리)」 button shows (FEATURE_2612_02 D20) */
+  marketDirectPlaceholder: boolean;
 }
 
 export interface OrderDetailParcelItem {
@@ -186,6 +190,9 @@ export const parseInvoiceLines = (text: string): string[] =>
 /** The 「구분」 text of an invoice record (FEATURE_2611_35 R16). */
 export const parcelKindLabel = (parcel: Pick<OrderDetailParcel, 'representative'>): string =>
   parcel.representative ? '대표 송장' : '나머지 상자 송장';
+
+/** Badge text of a market-direct bundle (FEATURE_2612_02 D4) — the order detail chips only. */
+export const MARKET_DIRECT_BADGE = '업체직송 처리';
 
 /**
  * 「판매처」 text (D35) — the one source for the order detail, the order list (`OrderTable`) and the claim list (`ClaimTable`) (FEATURE_2611_24 / D15).
