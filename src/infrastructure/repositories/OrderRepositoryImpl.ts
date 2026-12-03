@@ -221,6 +221,11 @@ export class OrderRepositoryImpl implements OrderRepository {
     await axiosInstance.post('/api/admin/shipment-parcels', { orderShipmentId, invoiceNumbers });
   }
 
+  // Registers the real invoice of a Coupang bundle whose representative is 777777777777 (FEATURE_2612_02 D10). Coupang is not called.
+  async registerMarketDirectInvoice(orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string): Promise<void> {
+    await axiosInstance.post('/api/admin/shipment-parcels/market-direct', { orderShipmentId, deliveryCompanyCode, invoiceNumber });
+  }
+
   // Deletes one non-representative invoice record before packing (FEATURE_2611_35 D19 · D22).
   async deleteParcel(parcelId: number): Promise<void> {
     await axiosInstance.delete(`/api/admin/shipment-parcels/${parcelId}`);

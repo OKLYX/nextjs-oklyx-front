@@ -48,5 +48,6 @@ export interface OrderRepository {
   /** The shared order detail of the order this parcel belongs to — ADMIN only (FEATURE_2611_07 / D17 · D30) */
   getParcelOrderDetail(parcelId: number): Promise<OrderDetail>;
   addExtraParcels(orderShipmentId: number, invoiceNumbers: string[]): Promise<void>;
+  registerMarketDirectInvoice(orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string): Promise<void>;
   deleteParcel(parcelId: number): Promise<void>;
 }
