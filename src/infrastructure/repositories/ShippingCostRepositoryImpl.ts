@@ -4,6 +4,8 @@ import type {
   ShippingCostByChannel,
   ShippingCostDateParams,
   ShippingCostDateRow,
+  ShippingCostUnknownParams,
+  ShippingCostUnknownRow,
 } from '@/domain/entities/ShippingCostEntity';
 
 /**
@@ -33,6 +35,16 @@ export class ShippingCostRepositoryImpl implements ShippingCostRepository {
     const response = await axiosInstance.get('/api/admin/shipping-costs/by-date', {
       params: this.toQuery(params),
     });
+    return response.data.data;
+  }
+
+  async getUnknownAmounts(params: ShippingCostUnknownParams): Promise<ShippingCostUnknownRow[]> {
+    const query: Record<string, string | number> = {};
+    if (params.from) query.from = params.from;
+    if (params.to) query.to = params.to;
+    if (params.sellerId != null) query.sellerId = params.sellerId;
+    if (params.accountId != null) query.accountId = params.accountId;
+    const response = await axiosInstance.get('/api/admin/shipping-costs/unknown-amounts', { params: query });
     return response.data.data;
   }
 }

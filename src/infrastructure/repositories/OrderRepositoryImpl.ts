@@ -230,4 +230,9 @@ export class OrderRepositoryImpl implements OrderRepository {
   async deleteParcel(parcelId: number): Promise<void> {
     await axiosInstance.delete(`/api/admin/shipment-parcels/${parcelId}`);
   }
+
+  // Writes a carrier picked by hand on parcels, or clears it (FEATURE_2612_01 R1 · D17).
+  async assignParcelCarrier(parcelIds: number[], carrierCode: string | null): Promise<void> {
+    await axiosInstance.put('/api/admin/shipment-parcels/carrier', { parcelIds, carrierCode });
+  }
 }

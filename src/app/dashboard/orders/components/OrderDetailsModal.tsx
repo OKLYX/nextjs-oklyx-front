@@ -46,6 +46,7 @@ import { LotteonSellerCancelForm } from './LotteonSellerCancelForm';
 import { LotteonDeliveryAppointmentForm } from './LotteonDeliveryAppointmentForm';
 import { LotteonInvoiceEditModal } from './LotteonInvoiceEditModal';
 import { OrderDetailSummary } from './OrderDetailSummary';
+import { saveParcelCarrier } from './ParcelCarrierSelect';
 import { OrderDetailHeader, OrderRefreshButton } from './OrderDetailHeader';
 import { OrderProgress } from './OrderProgress';
 import { OrderNextStepCard } from './OrderNextStepCard';
@@ -54,8 +55,8 @@ import { platformName } from '@/config/platforms';
 /**
  * The shared order detail modal (FEATURE_2611_07 / D4 · D21) — one modal, two entries:
  * - line mode (props `order` …): 「주문내역」 · 「출고관리」 open it by the clicked order line.
- * - packing mode (props `parcelId` …): 「포장 작업」 「오늘 완료」 opens it by the clicked parcel — the header without status,
- *   the product, order info, customer and invoice groups and [상자 변경] only, none of the actions below
+ * - packing mode (props `parcelId` …): 「포장 작업」 「오늘 완료」 and the 「택배비 내역」 「금액 모름」 list open it by the clicked parcel — the header without status,
+ *   the product, order info, customer and invoice groups, [상자 변경] and an admin's carrier picker (FEATURE_2612_01 R11) only, none of the actions below
  *   (D13 · D14 · FEATURE_2611_29 / D19 ① · R17).
  * Both modes read the order from the server (`getOrderDetail` / `getParcelOrderDetail`, D18 · D30); the header is
  * `OrderDetailHeader`, pinned above the scrolling band (FEATURE_2611_29 / D33), and the body is `OrderDetailSummary`.
@@ -97,15 +98,15 @@ interface LineModeProps {
   onRefreshed?: () => Promise<void> | void;
 }
 
-/** Packing mode — opened from a 「포장 작업」 「오늘 완료」 row (FEATURE_2611_07 / D1 · D6 · D30 ②). */
+/** Packing mode — opened from a 「포장 작업」 「오늘 완료」 row or a 「금액 모름」 row (FEATURE_2611_07 / D1 · D6 · D30 ② · FEATURE_2612_01 R10). */
 interface PackingModeProps {
   parcelId: number;
   orderUseCase: OrderUseCase;
   /** A change re-reads the order detail, keeping the open chip (D7 · D28) */
   reloadKey: number;
   onClose: () => void;
-  /** [상자 변경] of a packed parcel (D2 · D24) */
-  onChangeBox: (parcel: OrderDetailParcel) => void;
+  /** [상자 변경] of a packed parcel (D2 · D24) — omitted = no button */
+  onChangeBox?: (parcel: OrderDetailParcel) => void;
 }
 
 type OrderDetailsModalProps = LineModeProps | PackingModeProps;
@@ -164,6 +165,7 @@ function PackingOrderDetailsModal({ parcelId, orderUseCase, reloadKey, onClose, 
   const [detailError, setDetailError] = useState('');
   // The clicked parcel's chip opens first (D28); a reload keeps the open chip (D7).
   const [openParcelId, setOpenParcelId] = useState<number | null>(parcelId);
+  const [pickTick, setPickTick] = useState(0);
 
   // Reads on open and on every `reloadKey` change; the drawn content stays until the new response arrives.
   useEffect(() => {
@@ -180,7 +182,14 @@ function PackingOrderDetailsModal({ parcelId, orderUseCase, reloadKey, onClose, 
       }
     })();
     return () => { alive = false; };
-  }, [parcelId, orderUseCase, reloadKey]);
+  }, [parcelId, orderUseCase, reloadKey, pickTick]);
+
+  // FEATURE_2612_01 R1 · R11: saves the carrier picked on the open chip, then re-reads the detail.
+  const handlePickCarrier = async (parcel: OrderDetailParcel, carrierCode: string | null): Promise<boolean> => {
+    const saved = await saveParcelCarrier(orderUseCase, [parcel.parcelId], carrierCode);
+    if (saved) setPickTick((tick) => tick + 1);
+    return saved;
+  };
 
   return (
     <Modal isOpen onClose={onClose} title="주문 상세" fullHeight fullScreenOnNarrow>
@@ -211,6 +220,7 @@ function PackingOrderDetailsModal({ parcelId, orderUseCase, reloadKey, onClose, 
             openParcelId={openChipOf(detail, openParcelId)}
             onSelectParcel={setOpenParcelId}
             onChangeBox={onChangeBox}
+            onPickCarrier={detail.admin ? handlePickCarrier : undefined}
           />
         )}
       </div>
@@ -796,6 +806,13 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
       setIsDeletingParcel(false);
       setDeleteTarget(null);
     }
+  };
+
+  // FEATURE_2612_01 R1 · R11: saves the carrier picked on the open chip, then re-reads the detail.
+  const handlePickCarrier = async (parcel: OrderDetailParcel, carrierCode: string | null): Promise<boolean> => {
+    const saved = await saveParcelCarrier(orderUseCase, [parcel.parcelId], carrierCode);
+    if (saved) setDetailReloadTick((tick) => tick + 1);
+    return saved;
   };
 
   /** [입고완료 처리] of a reserved-sale 11st line (D67) — the raw status is left to the next sync. */
@@ -1654,6 +1671,7 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                 onAddExtraParcels={isAdmin ? handleAddExtraParcels : undefined}
                 carrierOptions={carrierOptions}
                 onRegisterMarketDirect={isAdmin && isCoupang ? handleRegisterMarketDirect : undefined}
+                onPickCarrier={isAdmin ? handlePickCarrier : undefined}
               />
             </div>
           )}

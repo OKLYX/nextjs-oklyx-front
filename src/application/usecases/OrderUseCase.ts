@@ -164,4 +164,8 @@ export class OrderUseCase {
   async deleteParcel(parcelId: number): Promise<void> {
     return this.repository.deleteParcel(parcelId);
   }
+
+  async assignParcelCarrier(parcelIds: number[], carrierCode: string | null): Promise<void> {
+    return this.repository.assignParcelCarrier(parcelIds, carrierCode);
+  }
 }
