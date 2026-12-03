@@ -55,7 +55,7 @@ import { platformName } from '@/config/platforms';
 /**
  * The shared order detail modal (FEATURE_2611_07 / D4 · D21) — one modal, two entries:
  * - line mode (props `order` …): 「주문내역」 · 「출고관리」 open it by the clicked order line.
- * - packing mode (props `parcelId` …): 「포장 작업」 「오늘 완료」 opens it by the clicked parcel — the header without status,
+ * - packing mode (props `parcelId` …): 「포장 작업」 「오늘 완료」 and the 「택배비 내역」 「금액 모름」 list open it by the clicked parcel — the header without status,
  *   the product, order info, customer and invoice groups, [상자 변경] and an admin's carrier picker (FEATURE_2612_01 R11) only, none of the actions below
  *   (D13 · D14 · FEATURE_2611_29 / D19 ① · R17).
  * Both modes read the order from the server (`getOrderDetail` / `getParcelOrderDetail`, D18 · D30); the header is
@@ -98,7 +98,7 @@ interface LineModeProps {
   onRefreshed?: () => Promise<void> | void;
 }
 
-/** Packing mode — opened from a 「포장 작업」 「오늘 완료」 row (FEATURE_2611_07 / D1 · D6 · D30 ②). */
+/** Packing mode — opened from a 「포장 작업」 「오늘 완료」 row or a 「금액 모름」 row (FEATURE_2611_07 / D1 · D6 · D30 ② · FEATURE_2612_01 R10). */
 interface PackingModeProps {
   parcelId: number;
   orderUseCase: OrderUseCase;
