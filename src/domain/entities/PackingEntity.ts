@@ -55,6 +55,10 @@ export interface RemainingItem {
   remainingQty: number;
   /** 물품 사진. 없으면 `null` → 화면이 회색 자리(아이콘)를 그린다 (2609_54/D2) */
   imageUrl: string | null;
+  /** The parcel row this line belongs to — one of combinedParcels when bundles share the invoice (FEATURE_2612_02 D8) */
+  parcelId: number;
+  externalOrderId: string;
+  sellerName: string | null;
 }
 
 /** 전개하지 못한 주문 라인. 하나라도 있으면 이 박스는 완료할 수 없다 */
@@ -84,6 +88,15 @@ export interface BoxCandidate {
   lastUsedAt: string | null;
 }
 
+/** One parcel row opened together by a scan (FEATURE_2612_02 D8 · D16) — backend PackingScanResponse.CombinedParcelView. */
+export interface CombinedParcel {
+  parcelId: number;
+  externalOrderId: string;
+  sellerName: string | null;
+  marketDirectDelivery: boolean;
+  isLastParcel: boolean;
+}
+
 /** 송장 스캔 결과 */
 export interface PackingScanResponse {
   parcel: PackingParcelView;
@@ -97,6 +110,8 @@ export interface PackingScanResponse {
    * 참이면 [이 박스 완료]는 남은 물품 **전량**을 요구한다.
    */
   isLastParcel: boolean;
+  /** Every parcel row opened together — empty for a single row; scanned row first (FEATURE_2612_02 D8). */
+  combinedParcels: CombinedParcel[];
 }
 
 /** 작업 대상 박스 1건 — 서버가 이미 「PENDING + 잔량 > 0」 으로 걸러서 준다 (D31) */

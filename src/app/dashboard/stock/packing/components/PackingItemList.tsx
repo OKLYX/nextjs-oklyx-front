@@ -30,6 +30,9 @@ export interface PackedRow {
   packedQty: number;
   /** 이 박스에 담을 수 있는 수량(= 서버가 준 잔량) */
   remainingQty: number;
+  parcelId: number;
+  /** 「주문번호 · 판매자」 of the line when several bundles are packed together, null otherwise (FEATURE_2612_02 D9) */
+  orderLabel: string | null;
 }
 
 export interface PackingItemListProps {
@@ -96,6 +99,9 @@ export function PackingItemList({ items, activeRowKey, onQuantityChange }: Packi
               </span>
             </div>
             <p className="truncate text-xs text-gray-700">{item.itemName}</p>
+            {item.orderLabel && (
+              <p className="truncate text-xs text-gray-500">{item.orderLabel}</p>
+            )}
 
             {/* 🔴 담은 수량 = 「담음 / 필요」 한 줄(2026-09-17 사용자 지시).
                 ① 라벨을 붙여 `0/6` 이 무슨 숫자인지 읽지 않아도 알게 하고
