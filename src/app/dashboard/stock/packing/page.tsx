@@ -365,6 +365,7 @@ export default function StockPackingPage() {
 
   const rows: PackedRow[] = useMemo(() => {
     if (!scanResult) return [];
+    const combined = scanResult.combinedParcels.length > 0;
     return scanResult.remaining.map((item) => ({
       orderLineId: item.orderLineId,
       productId: item.productId,
@@ -374,6 +375,8 @@ export default function StockPackingPage() {
       imageUrl: item.imageUrl,
       packedQty: packed[rowKey(item.orderLineId, item.productId)] ?? 0,
       remainingQty: item.remainingQty,
+      parcelId: item.parcelId,
+      orderLabel: combined ? `${item.externalOrderId} · ${item.sellerName ?? '-'}` : null,
     }));
   }, [scanResult, packed]);
 
@@ -399,14 +402,20 @@ export default function StockPackingPage() {
    */
   const isLastParcel = scanResult?.isLastParcel === true;
 
+  const lastParcelIds = useMemo(() => new Set((scanResult?.combinedParcels ?? []).filter((p) => p.isLastParcel).map((p) => p.parcelId)), [scanResult]);
+
+  // D16: a combined box checks every bundle whose isLastParcel is true; a single box keeps the old rule (FEATURE_2612_02 R13).
+  const mustPackAllMissing = (scanResult?.combinedParcels.length ?? 0) > 0 ? rows.some((row) => lastParcelIds.has(row.parcelId) && row.packedQty < row.remainingQty) : isLastParcel && packedTotal < remainingTotal;
+
   /**
    * [이 박스 완료] 를 누를 수 있는가 — 🔴 `handleComplete` 의 검문과 **같은 규칙**이어야 한다
    * (2026-09-17 사용자 결정). 버튼만 더 빡빡하게 걸면 분할 배송의 앞 박스를 영영 닫을 수 없다.
    * ① 아무것도 안 담았으면 불가(닫을 것이 없다 — 빈 박스는 `[F4]` 소관)
    * ② 마지막 박스면 **전량**을 담아야 한다
    * ③ 마지막이 아니면 담은 만큼 닫는다 — 나머지는 다음 송장이 받는다
+   * ④ Combined box (FEATURE_2612_02 D16): each bundle whose isLastParcel is true must be fully packed — the same value as handleComplete (mustPackAllMissing).
    */
-  const canComplete = packedTotal > 0 && (allPacked || !isLastParcel);
+  const canComplete = packedTotal > 0 && !mustPackAllMissing;
 
   /**
    * 상자 후보를 물을 조합 — 키는 물품 × 수량뿐이다(D22). 여러 라인의 같은 물품은 합친다.
@@ -790,7 +799,8 @@ export default function StockPackingPage() {
       return;
     }
     // 🔴 D13: 작업 대상이 이 박스뿐이면 남은 물품 전량을 요구한다 — 마지막 검문소다
-    if (scanResult.isLastParcel && packedTotal < remainingTotal) {
+    // FEATURE_2612_02 D16: a combined box asks this per bundle (mustPackAllMissing).
+    if (mustPackAllMissing) {
       notify('error', '제품 수량을 확인하세요', '제품 수량을 확인하세요');
       return;
     }
@@ -825,6 +835,7 @@ export default function StockPackingPage() {
     selectedPackageId,
     packedTotal,
     remainingTotal,
+    mustPackAllMissing,
     packingUseCase,
     resetBox,
     notify,
