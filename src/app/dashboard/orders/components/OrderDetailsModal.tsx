@@ -244,6 +244,8 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
   const [invoiceNumber, setInvoiceNumber] = useState('');
   // FEATURE_2611_35 D3 · R5: the 「나머지 상자 송장」 text — one invoice per line, kept only here.
   const [extraInvoiceText, setExtraInvoiceText] = useState('');
+  // FEATURE_2612_02 D5 ①: 「업체직송으로 보내기」 — Coupang first send only.
+  const [marketDirectDelivery, setMarketDirectDelivery] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [result, setResult] = useState<ManualShipmentResult | null>(null);
@@ -730,6 +732,7 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
       deliveryCompanyCode: carrierCode,
       invoiceNumber: invoiceNumber.trim(),     // D15: trim only, no format check
       ...(extras.length > 0 ? { extraInvoiceNumbers: extras } : {}),
+      ...(isCoupang && !isShipped && marketDirectDelivery ? { marketDirectDelivery: true } : {}),
     });
   };
 
@@ -758,6 +761,23 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
       return true;
     } catch (err) {
       toast.error(extractErrorMessage(err, '나머지 상자 송장을 추가하지 못했습니다.'));
+      return false;
+    }
+  };
+
+  // FEATURE_2612_02 D10: real invoice of a 777777777777 bundle, then re-read the detail.
+  const handleRegisterMarketDirect = async (
+    orderShipmentId: number,
+    deliveryCompanyCode: string,
+    invoiceNumber: string,
+  ): Promise<boolean> => {
+    try {
+      await orderUseCase.registerMarketDirectInvoice(orderShipmentId, deliveryCompanyCode, invoiceNumber);
+      toast.success('실제 송장을 등록했습니다.');
+      setDetailReloadTick((tick) => tick + 1);
+      return true;
+    } catch (err) {
+      toast.error(extractErrorMessage(err, '실제 송장을 등록하지 못했습니다.'));
       return false;
     }
   };
@@ -1330,6 +1350,23 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                     </div>
                   )}
 
+                  {isCoupang && !isShipped && (
+                    <div className="mt-3">
+                      <label className="flex items-center gap-2 text-sm text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={marketDirectDelivery}
+                          onChange={(e) => setMarketDirectDelivery(e.target.checked)}
+                          disabled={isInputDisabled}
+                        />
+                        업체직송으로 보내기(다른 판매자와 합포장)
+                      </label>
+                      <p className="mt-1 text-xs text-gray-500">
+                        쿠팡에는 업체직송 · 777777777777 로 보내고, 우리 시스템에는 입력한 실제 송장을 남깁니다.
+                      </p>
+                    </div>
+                  )}
+
                   {/* A load failure and an empty list need different words — telling someone whose
                       carriers are registered to go register them sends them to the wrong screen. */}
                   {carrierLoadFailed ? (
@@ -1361,8 +1398,16 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
 
                   {result != null && result.succeeded > 0 && result.failed.length === 0 && (
                     <div className="mt-4 bg-green-50 border border-green-200 rounded-lg p-4 text-green-800 text-sm">
-                      {result.mode === 'UPDATE' ? '송장 수정 요청 완료' : '발송처리 완료'} — 박스 {result.shipmentBoxId} ·{' '}
-                      {result.sentLines}건
+                      {result.marketDirectDelivery && result.mode === 'UPDATE' ? (
+                        '송장 수정 완료 — 업체직송 처리된 주문이라 쿠팡에는 보내지 않고 우리 송장만 바꿨습니다'
+                      ) : result.marketDirectDelivery ? (
+                        <>발송처리 완료(업체직송) — 박스 {result.shipmentBoxId} · {result.sentLines}건</>
+                      ) : (
+                        <>
+                          {result.mode === 'UPDATE' ? '송장 수정 요청 완료' : '발송처리 완료'} — 박스 {result.shipmentBoxId} ·{' '}
+                          {result.sentLines}건
+                        </>
+                      )}
                     </div>
                   )}
 
@@ -1607,6 +1652,8 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                 onSelectParcel={setPickedParcelId}
                 onDeleteParcel={isAdmin ? setDeleteTarget : undefined}
                 onAddExtraParcels={isAdmin ? handleAddExtraParcels : undefined}
+                carrierOptions={carrierOptions}
+                onRegisterMarketDirect={isAdmin && isCoupang ? handleRegisterMarketDirect : undefined}
               />
             </div>
           )}

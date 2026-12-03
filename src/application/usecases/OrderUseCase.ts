@@ -157,6 +157,10 @@ export class OrderUseCase {
     return this.repository.addExtraParcels(orderShipmentId, invoiceNumbers);
   }
 
+  async registerMarketDirectInvoice(orderShipmentId: number, deliveryCompanyCode: string, invoiceNumber: string): Promise<void> {
+    return this.repository.registerMarketDirectInvoice(orderShipmentId, deliveryCompanyCode, invoiceNumber);
+  }
+
   async deleteParcel(parcelId: number): Promise<void> {
     return this.repository.deleteParcel(parcelId);
   }
