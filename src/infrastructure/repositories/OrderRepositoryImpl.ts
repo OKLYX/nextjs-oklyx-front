@@ -204,6 +204,11 @@ export class OrderRepositoryImpl implements OrderRepository {
     return response.data.data;
   }
 
+  async getOrderRow(orderLineId: number): Promise<OrderItem> {
+    const response = await axiosInstance.get(`/api/orders/lines/${orderLineId}`);
+    return response.data.data;
+  }
+
   // FEATURE_2611_07 / D30 ①: any logged-in user, same as the order list.
   async getOrderDetail(orderLineId: number): Promise<OrderDetail> {
     const response = await axiosInstance.get(`/api/orders/lines/${orderLineId}/detail`);
