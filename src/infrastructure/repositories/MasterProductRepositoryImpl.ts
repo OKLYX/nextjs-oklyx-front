@@ -26,6 +26,12 @@ import type {
   ShippingOverrideUpdateRequest,
   ShippingForceApplyRequest,
   ShippingForceApplyResponse,
+  MasterStockBatchResponse,
+  MasterStockResult,
+  MasterUnitStockResponse,
+  MasterUnitStockRequest,
+  MasterStockModeRequest,
+  MasterChannelReleaseRequest,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -222,6 +228,38 @@ export class MasterProductRepositoryImpl implements MasterProductRepository {
       `${base}/${id}/shipping-override/apply-to-channels`,
       data ?? {},
     );
+    return response.data.data;
+  }
+
+  // FEATURE_2612_03: bulk sold-out of the selected masters (E1).
+  async soldOut(masterIds: number[]): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post(`${base}/sold-out`, { masterIds });
+    return response.data.data;
+  }
+
+  // FEATURE_2612_03: bulk release of the selected masters (E2).
+  async releaseSoldOut(masterIds: number[]): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post(`${base}/sold-out/release`, { masterIds });
+    return response.data.data;
+  }
+
+  async getUnitStocks(id: number): Promise<MasterUnitStockResponse> {
+    const response = await axiosInstance.get(`${base}/${id}/unit-stocks`);
+    return response.data.data;
+  }
+
+  async saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult> {
+    const response = await axiosInstance.put(`${base}/${id}/unit-stocks`, data);
+    return response.data.data;
+  }
+
+  async changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult> {
+    const response = await axiosInstance.put(`${base}/${id}/stock-mode`, data);
+    return response.data.data;
+  }
+
+  async releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult> {
+    const response = await axiosInstance.post(`${base}/${id}/channels/${listingId}/sold-out/release`, data);
     return response.data.data;
   }
 }

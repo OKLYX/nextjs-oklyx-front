@@ -23,6 +23,12 @@ import type {
   ShippingOverrideUpdateRequest,
   ShippingForceApplyRequest,
   ShippingForceApplyResponse,
+  MasterStockBatchResponse,
+  MasterStockResult,
+  MasterUnitStockResponse,
+  MasterUnitStockRequest,
+  MasterStockModeRequest,
+  MasterChannelReleaseRequest,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -160,5 +166,29 @@ export class MasterProductUseCase {
     data?: ShippingForceApplyRequest,
   ): Promise<ShippingForceApplyResponse> {
     return this.repository.applyShippingOverrideToChannels(id, data);
+  }
+
+  soldOut(masterIds: number[]): Promise<MasterStockBatchResponse> {
+    return this.repository.soldOut(masterIds);
+  }
+
+  releaseSoldOut(masterIds: number[]): Promise<MasterStockBatchResponse> {
+    return this.repository.releaseSoldOut(masterIds);
+  }
+
+  getUnitStocks(id: number): Promise<MasterUnitStockResponse> {
+    return this.repository.getUnitStocks(id);
+  }
+
+  saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult> {
+    return this.repository.saveUnitStocks(id, data);
+  }
+
+  changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult> {
+    return this.repository.changeStockMode(id, data);
+  }
+
+  releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult> {
+    return this.repository.releaseChannelSoldOut(id, listingId, data);
   }
 }
