@@ -1,0 +1,47 @@
+'use client';
+
+import type { MasterStockResult } from '@/domain/entities/MasterProductEntity';
+import { Button } from '@/presentation/components/ui/Button';
+import { masterStockResultLines, type MasterStockResultLine } from '../masterStock';
+
+interface MasterStockResultListProps {
+  results: MasterStockResult[];
+  onClose: () => void;
+}
+
+const TONE_CLASS: Record<MasterStockResultLine['tone'], string> = {
+  info: 'rounded bg-gray-50 px-3 py-2 text-sm text-gray-700',
+  notice: 'rounded bg-amber-50 px-3 py-2 text-sm text-amber-800',
+  error: 'rounded bg-red-50 px-3 py-2 text-sm text-red-700',
+};
+
+/**
+ * Result box of a master stock action (FEATURE_2612_03): one line per `masterStockResultLines` entry and [닫기].
+ *
+ * **Purpose**: list and detail both use this — bulk sold-out / release, unit stock save, mode change, channel release.
+ * **File**: src/app/dashboard/master-products/components/MasterStockResultList.tsx
+ *
+ * **Usage**:
+ * ```tsx
+ * {results && <MasterStockResultList results={results} onClose={() => setResults(null)} />}
+ * ```
+ *
+ * ⚠️ Display only — it never calls the API or a use case.
+ * ❌ Do not draw the result lines by hand in a screen.
+ */
+export function MasterStockResultList({ results, onClose }: MasterStockResultListProps) {
+  return (
+    <div className="space-y-1">
+      {masterStockResultLines(results).map((line) => (
+        <p key={line.key} className={TONE_CLASS[line.tone]}>
+          {line.text}
+        </p>
+      ))}
+      <div className="flex justify-end">
+        <Button size="sm" variant="secondary" onClick={onClose}>
+          닫기
+        </Button>
+      </div>
+    </div>
+  );
+}

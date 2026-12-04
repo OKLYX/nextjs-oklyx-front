@@ -9,7 +9,14 @@ export interface MasterComponent {
   // Optional: 이 필드를 내려주지 않는 응답/버퍼에서도 타입이 성립해야 한다.
   netContent?: string | null;
   netContentUnit?: string | null; // 저장 단위 코드 G/KG/L/ML (물품 폼의 select value)
+  // FEATURE_2612_03: the component's unit stock (unused by screens in 「상시 입고」 mode) and its unshipped shortage sum.
+  // Optional — `MasterProductCreateForm` builds this type without them.
+  unitStock?: number | null;
+  shortUnits?: number;
 }
+
+// FEATURE_2612_03 / D17: how a master's stock is managed — 「상시 입고」 · 「실제 재고」.
+export type MasterStockMode = 'ALWAYS_STOCKED' | 'ACTUAL';
 
 export interface MasterOptionItem {
   productId: number;
@@ -73,6 +80,70 @@ export interface MasterProductResponse {
   shippingOverride?: Record<string, string> | null;
   // FEATURE_2610_13 / D120: 11st listings whose re-price failed after the master shipping save (0 elsewhere).
   priceRecalcFailedCount?: number;
+  // FEATURE_2612_03: stock management mode and the unshipped shortage sum of the master (0 = none).
+  stockMode: MasterStockMode;
+  shortageUnits: number;
+}
+
+// FEATURE_2612_03: one channel option whose stock did not reach the market (the stock stays saved).
+export interface MasterStockFailure {
+  sellerName: string | null;
+  platform: string | null;
+  optionName: string;
+  message: string | null;
+}
+
+// FEATURE_2612_03: the outcome of one master's sold-out / release / unit-stock / mode change.
+export interface MasterStockResult {
+  masterId: number;
+  masterName: string;
+  notice: string | null; // why the master was skipped; null = processed
+  pushedCount: number;
+  savedOnlyCount: number;
+  failedCount: number;
+  failures: MasterStockFailure[];
+}
+
+// FEATURE_2612_03: `POST /sold-out` · `POST /sold-out/release` — one result per master in request order.
+export interface MasterStockBatchResponse {
+  results: MasterStockResult[];
+}
+
+export interface MasterUnitStockLine {
+  productId: number;
+  productName: string | null;
+  unitStock: number | null;
+  balance: number | null; // null when stock linking is off
+}
+
+// FEATURE_2612_03: `GET /{id}/unit-stocks`.
+export interface MasterUnitStockResponse {
+  masterId: number;
+  stockMode: MasterStockMode;
+  stockLinked: boolean;
+  components: MasterUnitStockLine[];
+}
+
+export interface MasterUnitInput {
+  productId: number;
+  unitStock: number;
+}
+
+// FEATURE_2612_03: `PUT /{id}/unit-stocks` — every component once; `release` = lift the master sold-out.
+export interface MasterUnitStockRequest {
+  units: MasterUnitInput[];
+  release: boolean;
+}
+
+// FEATURE_2612_03: `PUT /{id}/stock-mode` — `units` is required only when switching a non-sold-out master to ACTUAL.
+export interface MasterStockModeRequest {
+  stockMode: MasterStockMode;
+  units?: MasterUnitInput[];
+}
+
+// FEATURE_2612_03: `POST /{id}/channels/{listingId}/sold-out/release` — `units` only for a sold-out ACTUAL master.
+export interface MasterChannelReleaseRequest {
+  units?: MasterUnitInput[];
 }
 
 /**

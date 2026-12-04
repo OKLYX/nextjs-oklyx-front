@@ -43,6 +43,8 @@ export interface OrderRepository {
   cancelLotteonLine(orderItemId: number, quantity: number, reasonCode: string, reasonText: string):
     Promise<OrderCancelResult>;
   getLotteonInvoiceRecords(orderItemId: number): Promise<LotteonInvoiceRecords[]>;
+  /** One order line as a list row — opened from the 「재고 부족 주문」 alert (FEATURE_2612_03 D52). */
+  getOrderRow(orderLineId: number): Promise<OrderItem>;
   /** The shared order detail of the order this line belongs to (FEATURE_2611_07 / D17 · D18 · D30) */
   getOrderDetail(orderLineId: number): Promise<OrderDetail>;
   /** The shared order detail of the order this parcel belongs to — ADMIN only (FEATURE_2611_07 / D17 · D30) */

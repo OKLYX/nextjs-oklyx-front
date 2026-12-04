@@ -22,6 +22,12 @@ import type {
   ShippingOverrideUpdateRequest,
   ShippingForceApplyRequest,
   ShippingForceApplyResponse,
+  MasterStockBatchResponse,
+  MasterStockResult,
+  MasterUnitStockResponse,
+  MasterUnitStockRequest,
+  MasterStockModeRequest,
+  MasterChannelReleaseRequest,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -76,4 +82,11 @@ export interface MasterProductRepository {
     id: number,
     data?: ShippingForceApplyRequest,
   ): Promise<ShippingForceApplyResponse>;
+  // FEATURE_2612_03: bulk sold-out / release (current page selection) and the per-master stock endpoints.
+  soldOut(masterIds: number[]): Promise<MasterStockBatchResponse>;
+  releaseSoldOut(masterIds: number[]): Promise<MasterStockBatchResponse>;
+  getUnitStocks(id: number): Promise<MasterUnitStockResponse>;
+  saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult>;
+  changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult>;
+  releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult>;
 }

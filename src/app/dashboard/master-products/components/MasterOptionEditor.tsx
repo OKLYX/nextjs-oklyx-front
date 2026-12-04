@@ -15,6 +15,7 @@ import type {
   CategoryAttribute,
   CategoryNotice,
   MasterStockPushResult,
+  MasterStockMode,
 } from '@/domain/entities/MasterProductEntity';
 import { platformDisplayName } from '@/config/platforms';
 import type { CarrierRate } from '@/domain/entities/CarrierRateEntity';
@@ -334,6 +335,8 @@ export function MasterOptionEditor({
 }: MasterOptionEditorProps) {
   const isEdit = master != null;
   const components = master?.components ?? propComponents ?? [];
+  // FEATURE_2612_03: no master = the create form = 「상시 입고」 (D16).
+  const stockMode: MasterStockMode = master?.stockMode ?? 'ALWAYS_STOCKED';
   const masterDefaults = masterDefaultsProp ?? {};
   const nameById = new Map(components.map((c) => [c.productId, c.productName]));
 
@@ -352,6 +355,8 @@ export function MasterOptionEditor({
   const [optPackageId, setOptPackageId] = useState<number | ''>('');
   // 마스터 옵션 재고(102). '' = 미지정(백엔드 기본 9999), 0 = 품절 — 둘은 다른 값이다.
   const [optStock, setOptStock] = useState<number | ''>('');
+  // FEATURE_2612_03 / D36: the stock the form was opened with (null = empty or a new option).
+  const [seededStock, setSeededStock] = useState<number | null>(null);
   // Per-option category attribute/notice overrides (60). Empty = inherit master.
   const [optAttrValues, setOptAttrValues] = useState<Record<string, string>>({});
   const [optNoticeValues, setOptNoticeValues] = useState<Record<string, string>>({});
@@ -534,6 +539,7 @@ export function MasterOptionEditor({
     setOptPackageId(packageId ?? masterDefaults.packageId ?? '');
     // ⚠️ `?? ''` 만 쓸 것 — `|| ''` 면 저장된 0(품절)이 빈칸(미지정)으로 보인다.
     setOptStock(stockQuantity ?? '');
+    setSeededStock(stockQuantity ?? null);
     const seededAttrs = categoryAttributes ?? {};
     const seededNotices = categoryNotices ?? {};
     setOptAttrValues(seededAttrs);
@@ -1045,21 +1051,52 @@ export function MasterOptionEditor({
             <div className="mb-3">
               <label className="mb-1 block text-xs font-medium text-gray-600">재고수량</label>
               {/* ⚠️ 84 lock 대상이 아니다 — 판매 중 옵션도 재고는 고칠 수 있어야 한다. */}
-              <input
-                type="number"
-                min={0}
-                max={99999}
-                step={1}
-                className="w-32 rounded border border-gray-300 px-2 py-1 text-sm text-gray-900 disabled:bg-gray-100"
-                value={optStock}
-                disabled={marketLocked}
-                onChange={(e) => setOptStock(e.target.value === '' ? '' : Number(e.target.value))}
-              />
-              <p className="mt-1 text-[11px] text-gray-500">
-                {marketLocked
-                  ? '마켓 상품의 재고는 판매상품 옵션에만 들어갑니다 — 마스터 옵션 재고는 비워 둡니다.'
-                  : '비우면 9999개, 0은 품절로 전송됩니다. 채널에서 더 낮게 조정할 수 있습니다.'}
-              </p>
+              {marketLocked || (stockMode === 'ALWAYS_STOCKED' && seededStock !== null && seededStock !== 0) ? (
+                <>
+                  <input
+                    type="number"
+                    min={0}
+                    max={99999}
+                    step={1}
+                    className="w-32 rounded border border-gray-300 px-2 py-1 text-sm text-gray-900 disabled:bg-gray-100"
+                    value={optStock}
+                    disabled={marketLocked}
+                    onChange={(e) => setOptStock(e.target.value === '' ? '' : Number(e.target.value))}
+                  />
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    {marketLocked
+                      ? '마켓 상품의 재고는 판매상품 옵션에만 들어갑니다 — 마스터 옵션 재고는 비워 둡니다.'
+                      : '예전에 넣은 재고 — 비우면 9999 로 나갑니다'}
+                  </p>
+                </>
+              ) : stockMode === 'ALWAYS_STOCKED' ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={optStock !== 0}
+                    onClick={() => setOptStock('')}
+                    className={`rounded px-2 py-1 text-xs font-medium ${
+                      optStock !== 0 ? 'bg-blue-600 text-white' : 'border border-gray-300 text-gray-700'
+                    }`}
+                  >
+                    판매중
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={optStock === 0}
+                    onClick={() => setOptStock(0)}
+                    className={`rounded px-2 py-1 text-xs font-medium ${
+                      optStock === 0 ? 'bg-blue-600 text-white' : 'border border-gray-300 text-gray-700'
+                    }`}
+                  >
+                    품절
+                  </button>
+                </div>
+              ) : editingKey !== null ? (
+                <p className="text-sm text-gray-600">재고 {seededStock ?? 0}개 (낱개 재고로 계산)</p>
+              ) : (
+                <p className="text-sm text-gray-600">저장하면 낱개 재고로 계산됩니다</p>
+              )}
             </div>
             <div className="space-y-2">
               {components.map((c) => (
