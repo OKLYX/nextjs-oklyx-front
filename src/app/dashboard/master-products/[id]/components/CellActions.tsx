@@ -21,7 +21,8 @@ import { LotteonChannelShippingModal } from './LotteonChannelShippingModal';
 import { ListingOptionPickerDialog, SHIPPING_BLOCKED_REASON } from './ListingOptionPickerDialog';
 import { CoupangUpdateRequestModal } from './CoupangUpdateRequestModal';
 import { asLookupPlatform, categoryBlockReason } from '../../components/platformCategory';
-import type { MasterOptionResponse } from '@/domain/entities/MasterProductEntity';
+import type { MasterOptionResponse, MasterStockMode } from '@/domain/entities/MasterProductEntity';
+import { masterSoldOutState } from '../../masterStock';
 import type {
   ListingStatus,
   ListingStatusResponse,
@@ -86,6 +87,8 @@ interface CellActionsProps {
   onPickCategory: () => void;
   /** FEATURE_2610_36 / D12 · D14: the option picker of this listing allows one option only (`isCoupangOneOption`). */
   oneOption: boolean;
+  /** FEATURE_2612_03: the master's stock mode; null while the master is loading (the stock item is disabled). */
+  stockMode: MasterStockMode | null;
 }
 
 interface MenuItem {
@@ -184,6 +187,7 @@ export function CellActions({
   categoryBlocked,
   onPickCategory,
   oneOption,
+  stockMode,
 }: CellActionsProps) {
   const router = useRouter();
   const useCase = useMemo(
@@ -447,7 +451,12 @@ export function CellActions({
         // 판매가·재고·옵션명은 등록 전에도 정해두는 값이라 DRAFT 를 포함한 모든 셀에서 노출한다
         // (2609_19 / 103/D3 / 2609_22/D23).
         { key: 'price', label: '가격 설정', onClick: () => setShowPrice(true) },
-        { key: 'stock', label: '재고 설정', onClick: () => setShowStock(true) },
+        {
+          key: 'stock',
+          label: '재고 설정',
+          onClick: () => setShowStock(true),
+          disabledReason: stockMode === null ? '마스터를 불러오는 중입니다' : undefined,
+        },
         { key: 'option-name', label: '옵션명', onClick: () => setShowOptionName(true) },
         {
           key: 'shipping',
@@ -794,6 +803,9 @@ export function CellActions({
       {showStock && (
         <ChannelStockModal
           listingId={listing.id}
+          masterId={masterId}
+          stockMode={stockMode ?? 'ALWAYS_STOCKED'}
+          masterSoldOut={masterSoldOutState(options) === 'SOLD_OUT'}
           channelLabel={channelLabel}
           onSaved={() => onReload()}
           onClose={() => setShowStock(false)}
