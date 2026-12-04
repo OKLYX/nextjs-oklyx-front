@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { ROUTES } from '@/config/routes';
 import { OrderRepositoryImpl } from '@/infrastructure/repositories/OrderRepositoryImpl';
 import { OrderUseCase } from '@/application/usecases/OrderUseCase';
 import { SellerRepositoryImpl } from '@/infrastructure/repositories/SellerRepositoryImpl';
@@ -37,6 +39,9 @@ const CHANNEL_NOT_SYNCABLE = '동기화할 수 없는 채널입니다(비활성)
 
 export function OrderContainer() {
   const orderUseCase = useMemo(() => new OrderUseCase(new OrderRepositoryImpl()), []);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const deepLinkLineId = searchParams.get('orderLineId');
   const sellerUseCase = useMemo(() => new SellerUseCase(new SellerRepositoryImpl()), []);
   const shippingLabelUseCase = useMemo(
     () => new ShippingLabelUseCase(new ShippingLabelRepositoryImpl()),
@@ -79,6 +84,18 @@ export function OrderContainer() {
   // different on each path (a regular sync would overwrite the "last sync" banner, PLAN D5).
   const [isBackfillRun, setIsBackfillRun] = useState(false);
   const backfillPeriodRef = useRef<string | null>(null);
+
+  // Opened from the 「재고 부족 주문」 alert (FEATURE_2612_03 D52): read that one line, never search the list — it may be outside the current period.
+  useEffect(() => {
+    if (!deepLinkLineId) return;
+    void (async () => {
+      try {
+        setSelectedOrder(await orderUseCase.getOrderRow(Number(deepLinkLineId)));
+      } catch {
+        // Unknown or inaccessible line: show the list only.
+      }
+    })();
+  }, [deepLinkLineId, orderUseCase]);
 
   // Reuse existing SellerUseCase.getAll() for the seller dropdown
   useEffect(() => {
@@ -571,6 +588,7 @@ export function OrderContainer() {
           order={selectedOrder}
           onClose={(didSucceed) => {
             setSelectedOrder(null);
+            if (deepLinkLineId) router.replace(ROUTES.ORDERS_RETRIEVE);
             // Re-run the current search so the write-back'd 배송지시 row shows up without a full reload.
             if (didSucceed) void handleSearch();
           }}
@@ -578,7 +596,17 @@ export function OrderContainer() {
             // 목록을 다시 불러와 같은 주문의 새 행으로 교체한다 — 모달은 닫지 않는다(PLAN 2609_50 D13).
             // 재조회가 실패하면(null) 모달을 그대로 둔다: 갱신은 이미 끝났고 배너가 결과를 말해 준다.
             const rows = await refetchAfterSync();
-            if (rows) setSelectedOrder(rows.find((o) => o.id === selectedOrder?.id) ?? null);
+            if (rows) {
+              const row = rows.find((o) => o.id === selectedOrder?.id);
+              if (row) {
+                setSelectedOrder(row);
+              } else if (deepLinkLineId && selectedOrder) {
+                // A deep-linked order may not be in the list window — re-read that one row (D52).
+                setSelectedOrder(await orderUseCase.getOrderRow(selectedOrder.id).catch(() => null));
+              } else {
+                setSelectedOrder(null);
+              }
+            }
           }}
           isAdmin={isAdmin}
           useCase={shippingLabelUseCase}

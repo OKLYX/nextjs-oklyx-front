@@ -145,6 +145,10 @@ export class OrderUseCase {
     return this.repository.getLotteonInvoiceRecords(orderItemId);
   }
 
+  async getOrderRow(orderLineId: number): Promise<OrderItem> {
+    return this.repository.getOrderRow(orderLineId);
+  }
+
   async getOrderDetail(orderLineId: number): Promise<OrderDetail> {
     return this.repository.getOrderDetail(orderLineId);
   }

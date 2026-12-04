@@ -17,12 +17,14 @@ export interface AlertSummary {
   paidOrders: number;
   /** 새 주문 알림 건수(주문 단위 · 최근 14일). */
   newOrders: number;
+  /** Orders with an unshipped stock shortage (FEATURE_2612_03 R20) — included in todoCount. */
+  stockShortageOrders: number;
   /** 종 배지 = 지금 처리해야 할 일 건수. 🔴 알림 목록의 **행 수와 같다**(D3). */
   todoCount: number;
 }
 
 /** 알림 행의 출처. 🔴 백엔드 `AlertType` 과 같은 값이다 — 임의로 늘리지 말 것. */
-export type AlertKind = 'ORDER' | 'CLAIM' | 'INQUIRY';
+export type AlertKind = 'ORDER' | 'CLAIM' | 'INQUIRY' | 'STOCK_SHORTAGE';
 
 /** 처리해야 할 일 1건 (GET /api/alerts, 2609_51).
  *  🔴 저장된 알림이 아니라 조회 시점에 모아 만든 파생 값이다 — 일이 끝나면 사라진다.

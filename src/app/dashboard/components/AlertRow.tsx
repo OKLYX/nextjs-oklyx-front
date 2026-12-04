@@ -33,6 +33,7 @@ import { ROUTES } from '@/config/routes';
 function chipOf(item: AlertFeedItem): { label: string; className: string } {
   if (item.alertType === 'ORDER') return { label: '새 주문', className: 'bg-blue-100 text-blue-700' };
   if (item.alertType === 'INQUIRY') return { label: '문의', className: 'bg-green-100 text-green-700' };
+  if (item.alertType === 'STOCK_SHORTAGE') return { label: '재고 부족 주문', className: 'bg-red-100 text-red-700' };
   return {
     label: item.claimType === 'EXCHANGE' ? '교환' : '반품',
     className: 'bg-orange-100 text-orange-700',
@@ -45,6 +46,7 @@ function chipOf(item: AlertFeedItem): { label: string; className: string } {
  * - 문의: 이미 있는 상세 페이지
  * - 반품/교환: 전용 상세 페이지가 없다 → 쿼리로 컨테이너가 모달을 연다
  * - 새 주문: 출고관리의 기존 주문번호 칩 검색을 URL 로 채운다
+ * - stock shortage: the order list opens that line's order detail (FEATURE_2612_03 D52)
  */
 export function alertHref(item: AlertFeedItem): string {
   switch (item.alertType) {
@@ -54,6 +56,8 @@ export function alertHref(item: AlertFeedItem): string {
       return `${ROUTES.ORDERS_CLAIMS}?claimId=${item.refId}&type=${item.claimType ?? 'RETURN'}`;
     case 'ORDER':
       return `${ROUTES.ORDERS_SHIPMENT}?orderNo=${encodeURIComponent(item.externalOrderId ?? '')}`;
+    case 'STOCK_SHORTAGE':
+      return `${ROUTES.ORDERS_RETRIEVE}?orderLineId=${item.refId}`;
   }
 }
 
@@ -68,7 +72,12 @@ export function AlertRow({ item, onNavigate }: AlertRowProps) {
   // `상품 1개` 는 소음이라 2개 이상일 때만 붙인다 — 이 줄이 메뉴 배지(상품 수)와 알림 수(주문 수)가
   // 왜 다른지를 화면에서 설명한다(D7).
   const countLabel = item.itemCount != null && item.itemCount > 1 ? `상품 ${item.itemCount}개` : null;
-  const meta = [item.platform, item.sellerName, formatMarketRelativeTime(item.occurredAt)]
+  const meta = [
+    item.alertType === 'STOCK_SHORTAGE' ? `주문번호 ${item.externalOrderId ?? ''}` : null,
+    item.platform,
+    item.sellerName,
+    formatMarketRelativeTime(item.occurredAt),
+  ]
     .filter(Boolean)
     .join(' · ');
 
