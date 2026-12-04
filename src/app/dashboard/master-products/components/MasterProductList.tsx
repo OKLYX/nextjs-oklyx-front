@@ -15,9 +15,13 @@ import { MasterProductUseCase } from '@/application/usecases/MasterProductUseCas
 import { MasterProductRepositoryImpl } from '@/infrastructure/repositories/MasterProductRepositoryImpl';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
-import type { MasterProductResponse } from '@/domain/entities/MasterProductEntity';
+import { Button } from '@/presentation/components/ui/Button';
+import type { MasterProductResponse, MasterStockResult } from '@/domain/entities/MasterProductEntity';
 import { parseQuery, toApiParams, toSearchParams, type MasterListQuery } from '../masterListQuery';
+import { soldOutConfirmLines } from '../masterStock';
 import { MasterProductSearchCard } from './MasterProductSearchCard';
+import { MasterStockBadges } from './MasterStockBadges';
+import { MasterStockResultList } from './MasterStockResultList';
 
 /**
  * 판매상품 마스터 목록(서버 페이징·정렬·검색) + **생성** 모달 진입점 (83B / 111).
@@ -36,6 +40,8 @@ import { MasterProductSearchCard } from './MasterProductSearchCard';
  * ⚠️ 같은 URL 로 replace 하면 파생값이 그대로라 재조회 이펙트가 돌지 않는다 → URL 이 안 바뀌어도
  * 재조회해야 하는 경로(**같은 조건으로 다시 [검색]**, 삭제 후, 기본 상태에서의 생성)는
  * `reloadTick` 을 올려 강제한다. 앞의 둘은 `updateQuery` 안에서 자동으로 처리된다.
+ *
+ * FEATURE_2612_03: row checkboxes + [품절 처리] · [품절 해제] act on the current page only (D6 · D7); badges = MasterStockBadges.
  */
 export function MasterProductList() {
   const router = useRouter();
@@ -65,6 +71,10 @@ export function MasterProductList() {
   const [reloadTick, setReloadTick] = useState(0);
   // 확인창 대상. null = 닫힘. busyId 는 기존 것(행 버튼 비활성)을 그대로 쓴다.
   const [deleteTarget, setDeleteTarget] = useState<MasterProductResponse | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockResults, setStockResults] = useState<MasterStockResult[] | null>(null);
+  const [soldOutOpen, setSoldOutOpen] = useState(false);
 
 
   /**
@@ -113,6 +123,7 @@ export function MasterProductList() {
           return;
         }
         setMasters(res.content);
+        setSelected(new Set());
         setTotalElements(res.totalElements);
         setTotalPages(res.totalPages);
       } catch {
@@ -128,6 +139,52 @@ export function MasterProductList() {
 
   /** 삭제 후: URL 은 그대로 두고 현재 페이지만 재조회. */
   const reloadCurrent = useCallback(() => setReloadTick((tick) => tick + 1), []);
+
+  const selectedMasters = masters.filter((m) => selected.has(m.id));
+  const allChecked = masters.length > 0 && masters.every((m) => selected.has(m.id));
+
+  const toggle = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const toggleAll = (checked: boolean) => setSelected(checked ? new Set(masters.map((m) => m.id)) : new Set());
+
+  const handleSoldOut = async () => {
+    setStockBusy(true);
+    setError('');
+    try {
+      const res = await useCase.soldOut([...selected]);
+      setStockResults(res.results);
+      setSoldOutOpen(false);
+      reloadCurrent();
+    } catch (e) {
+      setSoldOutOpen(false);
+      setError(extractErrorMessage(e, '품절 처리에 실패했습니다.'));
+    } finally {
+      setStockBusy(false);
+    }
+  };
+
+  // No confirm dialog (D19).
+  const handleRelease = async () => {
+    setStockBusy(true);
+    setError('');
+    try {
+      const res = await useCase.releaseSoldOut([...selected]);
+      setStockResults(res.results);
+      reloadCurrent();
+    } catch (e) {
+      setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+    } finally {
+      setStockBusy(false);
+    }
+  };
+
+  const soldOutLines = soldOutConfirmLines(selectedMasters);
 
   const handleDelete = async () => {
     const target = deleteTarget;
@@ -159,6 +216,8 @@ export function MasterProductList() {
       <DataCard
         key={m.id}
         onClick={() => router.push(detailHrefWithReturn(ROUTES.MASTER_PRODUCT_DETAIL(m.id), searchKey))}
+        selection={{ checked: selected.has(m.id), onChange: () => toggle(m.id), label: `${m.name} 선택` }}
+        badges={<MasterStockBadges stockMode={m.stockMode} options={m.options} shortageUnits={m.shortageUnits} />}
         image={
           <div className="h-20 w-20 overflow-hidden rounded bg-gray-100">
             {m.sourceImageUrl ? (
@@ -216,11 +275,34 @@ export function MasterProductList() {
 
       {error && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
+      <div className="flex items-center gap-2 max-md:flex-wrap">
+        <span className="text-sm text-gray-700">선택 {selected.size}개</span>
+        <Button
+          size="sm"
+          variant="danger"
+          onClick={() => setSoldOutOpen(true)}
+          disabled={selected.size === 0 || stockBusy}
+        >
+          {stockBusy ? <Spinner label="처리 중..." /> : '품절 처리'}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={handleRelease} disabled={selected.size === 0 || stockBusy}>
+          {stockBusy ? <Spinner label="처리 중..." /> : '품절 해제'}
+        </Button>
+      </div>
+
+      {stockResults && <MasterStockResultList results={stockResults} onClose={() => setStockResults(null)} />}
+
       <DataCardSwitch
         placement="page"
         renderCards={renderCards}
         ready={!isLoading && masters.length > 0}
         className="rounded-lg bg-white shadow list-table-scroll"
+        cardsToolbar={
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={allChecked} onChange={(e) => toggleAll(e.target.checked)} />
+            전체 선택
+          </label>
+        }
       >
         {isLoading ? (
           <div className="flex min-h-32 items-center justify-center">
@@ -230,6 +312,14 @@ export function MasterProductList() {
           <table>
             <thead className="bg-gray-100 border-b border-gray-200">
               <tr className="text-left text-sm text-gray-600">
+                <th className="px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={allChecked}
+                    onChange={(e) => toggleAll(e.target.checked)}
+                    aria-label="전체 선택"
+                  />
+                </th>
                 <th className="px-4 py-3">사진</th>
                 <th className="px-4 py-3">이름</th>
                 <th className="px-4 py-3">구성상품</th>
@@ -240,7 +330,7 @@ export function MasterProductList() {
             <tbody>
               {masters.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-sm text-gray-500">
+                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-gray-500">
                     {q ? '검색 결과가 없습니다.' : '등록된 판매상품 마스터가 없습니다.'}
                   </td>
                 </tr>
@@ -255,6 +345,15 @@ export function MasterProductList() {
                       )
                     }
                   >
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(m.id)}
+                        onChange={() => toggle(m.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`${m.name} 선택`}
+                      />
+                    </td>
                     <td className="px-4 py-2">
                       <div className="h-24 w-24 overflow-hidden rounded bg-gray-100">
                         {m.sourceImageUrl ? (
@@ -275,7 +374,12 @@ export function MasterProductList() {
                       <NameText kind="product" name={m.name} inTable />
                     </td>
                     <td className="px-4 py-3">{m.components.length}</td>
-                    <td className="px-4 py-3">{m.options.length}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <span>{m.options.length}</span>
+                        <MasterStockBadges stockMode={m.stockMode} options={m.options} shortageUnits={m.shortageUnits} />
+                      </div>
+                    </td>
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <div className="flex gap-2">
                         <button
@@ -328,6 +432,26 @@ export function MasterProductList() {
               <li>
                 연결 해제한 판매상품이 이 마스터의 사진을 쓰고 있었다면 상세 이미지가 깨질 수 있습니다
               </li>
+            </ul>
+          </div>
+        }
+      />
+
+      <ConfirmDialog
+        isOpen={soldOutOpen}
+        title="품절 처리"
+        confirmText="품절 처리"
+        isDangerous
+        isLoading={stockBusy}
+        onConfirm={handleSoldOut}
+        onCancel={() => setSoldOutOpen(false)}
+        message={
+          <div className="space-y-2 text-left">
+            <p>{soldOutLines[0]}</p>
+            <ul className="list-disc pl-5 text-sm text-gray-600">
+              {soldOutLines.slice(1).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
           </div>
         }
