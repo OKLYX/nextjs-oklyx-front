@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Spinner } from '@/presentation/components/Spinner';
 import { DetailHtmlThumb } from '@/presentation/components/DetailHtmlPreview';
 import { resolveThumbUrl } from '@/infrastructure/utils/thumbUrl';
-import type { MatrixCell, MasterOptionResponse } from '@/domain/entities/MasterProductEntity';
+import type { MatrixCell, MasterOptionResponse, MasterStockMode } from '@/domain/entities/MasterProductEntity';
 import type {
   GeneratedProductResponse,
   ListingOptionSummary,
@@ -138,6 +138,8 @@ interface ListingRowProps {
   onPickPlatformCategory: (platform: LookupPlatform) => void;
   /** FEATURE_2610_36 / D12 · D14: this listing's option picker allows one option only — handed to `CellActions`. */
   oneOption: boolean;
+  /** FEATURE_2612_03: the master's stock mode (null while loading) — handed to `CellActions`. */
+  stockMode: MasterStockMode | null;
 }
 
 /**
@@ -174,6 +176,7 @@ export function ListingRow({
   hasMasterCategory,
   onPickPlatformCategory,
   oneOption,
+  stockMode,
 }: ListingRowProps) {
   const [expanded, setExpanded] = useState(false);
   const status = cellStatus(cell);
@@ -353,6 +356,7 @@ export function ListingRow({
               if (lookupPlatform != null) onPickPlatformCategory(lookupPlatform);
             }}
             oneOption={oneOption}
+            stockMode={stockMode}
           />
         )}
       </div>

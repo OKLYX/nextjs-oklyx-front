@@ -11,9 +11,22 @@ import type {
 } from '@/domain/entities/ListingRegistrationEntity';
 import { Button } from '@/presentation/components/ui/Button';
 import { Modal } from '@/presentation/components/ui/Modal';
+import { MasterProductUseCase } from '@/application/usecases/MasterProductUseCase';
+import { MasterProductRepositoryImpl } from '@/infrastructure/repositories/MasterProductRepositoryImpl';
+import type {
+  MasterStockMode,
+  MasterStockResult,
+  MasterUnitInput,
+} from '@/domain/entities/MasterProductEntity';
+import { MasterStockResultList } from '../../components/MasterStockResultList';
+import { UnitStockForm } from './UnitStockForm';
 
 interface ChannelStockModalProps {
   listingId: number;
+  masterId: number;
+  stockMode: MasterStockMode;
+  // The master itself is sold out (every option 0) — releasing an ACTUAL master asks for unit stocks first.
+  masterSoldOut: boolean;
   // "판매자명 · 플랫폼" — which channel these numbers belong to (the matrix has many cells).
   channelLabel: string;
   onSaved: () => void;
@@ -33,9 +46,13 @@ interface ChannelStockModalProps {
  *   옵션의 재고는 화면에서 의미가 없다. 값 자체는 백엔드에 남아 있어 재활성화하면 그대로 살아난다.
  * - 헤더에 `channelLabel`(판매자 · 플랫폼)을 찍는다 — 매트릭스 셀마다 열리는 모달이라
  *   어느 채널을 고치는 중인지 모달 안에서 확인할 수 있어야 한다.
+ * FEATURE_2612_03: stockMode decides the row — ALWAYS_STOCKED = [판매중]/[품절] (legacy numbers keep the input), ACTUAL = text only (D45); channel-only rows keep the input. [이 채널 품절] = 0 for every active row through setOptionStocks; [품절 해제] = E6.
  */
 export function ChannelStockModal({
   listingId,
+  masterId,
+  stockMode,
+  masterSoldOut,
   channelLabel,
   onSaved,
   onClose,
@@ -53,6 +70,10 @@ export function ChannelStockModal({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [result, setResult] = useState<ChannelStockUpdateResponse | null>(null);
+  const masterUseCase = useMemo(() => new MasterProductUseCase(new MasterProductRepositoryImpl()), []);
+  const [busy, setBusy] = useState<'SOLD_OUT' | 'RELEASE' | null>(null);
+  const [stockResult, setStockResult] = useState<MasterStockResult | null>(null);
+  const [releaseUnitsOpen, setReleaseUnitsOpen] = useState(false);
 
   // Hide inactive options and reseed the input buffer from the server values.
   // ⚠️ `?? ''` only — `0`(품절) must stay `0`, never collapse into '' with `||`.
@@ -126,6 +147,68 @@ export function ChannelStockModal({
     }
   };
 
+  // [이 채널 품절]: 0 for every active option of this listing (PLAN §3-2) — the modal stays open.
+  const handleChannelSoldOut = async () => {
+    if (busy !== null) return;
+    setBusy('SOLD_OUT');
+    setError('');
+    setNotice('');
+    setResult(null);
+    setStockResult(null);
+    try {
+      const res = await useCase.setOptionStocks(listingId, {
+        stocks: rows.map((r) => ({ optionId: r.optionId, stockQuantity: 0 })),
+      });
+      if (res.listing.needsResync) {
+        setNotice('등록된 셀입니다 — 마켓 반영은 [수정 요청]이 필요합니다.');
+      } else {
+        setResult(res);
+      }
+      applyOptions(res.listing.options);
+      onSaved();
+    } catch (e: unknown) {
+      setError(extractErrorMessage(e, '품절 처리에 실패했습니다.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // E6: the only place that calls the channel release.
+  const runRelease = async (units?: MasterUnitInput[]) => {
+    if (busy !== null) return;
+    setBusy('RELEASE');
+    setError('');
+    setNotice('');
+    setResult(null);
+    setStockResult(null);
+    try {
+      const res = await masterUseCase.releaseChannelSoldOut(masterId, listingId, { units });
+      setStockResult(res);
+      setReleaseUnitsOpen(false);
+      const fresh = await useCase.getListingOptions(listingId);
+      applyOptions(fresh.options);
+      onSaved();
+    } catch (e: unknown) {
+      setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleReleaseClick = () => {
+    if (stockMode === 'ACTUAL' && masterSoldOut) {
+      setReleaseUnitsOpen(true);
+      return;
+    }
+    void runRelease();
+  };
+
+  const isLinked = (r: ListingOptionSummary) => r.masterOptionId != null && !r.channelOnly;
+  const hasChannelOnly = rows.some((r) => !isLinked(r));
+  const toggleBase = 'rounded px-2 py-1 text-xs font-medium disabled:opacity-50';
+  const toggleOn = `${toggleBase} bg-blue-600 text-white`;
+  const toggleOff = `${toggleBase} border border-gray-300 text-gray-700`;
+
   return (
     <Modal
       isOpen
@@ -135,6 +218,11 @@ export function ChannelStockModal({
       <p className="truncate text-xs text-gray-500">{channelLabel}</p>
 
       {error && <p className="mb-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {stockResult && (
+        <div className="mb-4">
+          <MasterStockResultList results={[stockResult]} onClose={() => setStockResult(null)} />
+        </div>
+      )}
       {notice && (
         <p className="mb-4 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">{notice}</p>
       )}
@@ -169,14 +257,102 @@ export function ChannelStockModal({
         <p className="text-sm text-gray-500">이 채널에 재고를 설정할 활성 옵션이 없습니다.</p>
       ) : (
         <>
-          <p className="mb-3 text-[11px] text-gray-500">
-            비우면 마스터 재고를 그대로 사용하고, 0은 품절입니다. 마스터 재고보다 크게 설정할 수
-            없습니다.
-          </p>
+          <div className="mb-3 flex gap-2 max-md:flex-wrap">
+            <button
+              type="button"
+              onClick={handleChannelSoldOut}
+              disabled={isLoading || isSaving || busy !== null}
+              className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+            >
+              {busy === 'SOLD_OUT' ? <Spinner label="처리 중..." /> : '이 채널 품절'}
+            </button>
+            <button
+              type="button"
+              onClick={handleReleaseClick}
+              disabled={isLoading || isSaving || busy !== null}
+              className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+            >
+              {busy === 'RELEASE' ? <Spinner label="처리 중..." /> : '품절 해제'}
+            </button>
+          </div>
+          {releaseUnitsOpen ? (
+            <UnitStockForm
+              masterId={masterId}
+              useCase={masterUseCase}
+              submitLabel="품절 해제"
+              busy={busy !== null}
+              onSubmit={runRelease}
+              onCancel={() => setReleaseUnitsOpen(false)}
+            />
+          ) : (
+            <>
+          {stockMode === 'ACTUAL' ? (
+            <p className="mb-3 text-[11px] text-gray-500">
+              실제 재고 모드 마스터는 채널마다 숫자를 넣지 않습니다 — 품절 · 품절 해제만 합니다.
+            </p>
+          ) : (
+            hasChannelOnly && (
+              <p className="mb-3 text-[11px] text-gray-500">
+                비우면 마스터 재고를 그대로 사용하고, 0은 품절입니다. 마스터 재고보다 크게 설정할 수
+                없습니다.
+              </p>
+            )
+          )}
           <ul className="max-h-80 space-y-2 overflow-y-auto">
             {rows.map((r) => {
               const value = draft[r.optionId] ?? '';
               const over = value !== '' && Number(value) > r.maxStock;
+              const linked = isLinked(r);
+              if (linked && stockMode === 'ACTUAL') {
+                return (
+                  <li key={r.optionId} className="rounded border border-gray-200 px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{r.optionName}</span>
+                      {r.stockQuantity === 0 ? (
+                        <span className="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[11px] font-medium text-red-700">
+                          품절
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-sm text-gray-600">재고 {r.maxStock}개 (낱개 재고로 계산)</span>
+                      )}
+                    </div>
+                  </li>
+                );
+              }
+              const legacyNumber = linked && r.stockQuantity !== null && r.stockQuantity !== 0;
+              if (linked && !legacyNumber) {
+                const soldOut = value !== '' && Number(value) === 0;
+                const masterZero = r.maxStock === 0;
+                return (
+                  <li key={r.optionId} className="rounded border border-gray-200 px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{r.optionName}</span>
+                      <button
+                        type="button"
+                        aria-pressed={!soldOut}
+                        disabled={masterZero}
+                        onClick={() => setDraft((prev) => ({ ...prev, [r.optionId]: '' }))}
+                        className={!soldOut ? toggleOn : toggleOff}
+                      >
+                        판매중
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={soldOut}
+                        onClick={() => setDraft((prev) => ({ ...prev, [r.optionId]: 0 }))}
+                        className={soldOut ? toggleOn : toggleOff}
+                      >
+                        품절
+                      </button>
+                    </div>
+                    {masterZero && (
+                      <p className="mt-1 text-[11px] text-amber-700">
+                        마스터가 품절이라 이 채널만 팔 수 없습니다 — [품절 해제]를 쓰세요
+                      </p>
+                    )}
+                  </li>
+                );
+              }
               return (
                 <li key={r.optionId} className="rounded border border-gray-200 px-3 py-2">
                   <div className="flex items-center gap-2">
@@ -216,10 +392,15 @@ export function ChannelStockModal({
                       마스터 재고({r.maxStock})보다 클 수 없습니다
                     </p>
                   )}
+                  {legacyNumber && (
+                    <p className="mt-1 text-[11px] text-gray-500">예전에 넣은 재고 — 비우면 9999 로 나갑니다</p>
+                  )}
                 </li>
               );
             })}
           </ul>
+            </>
+          )}
         </>
       )}
 
