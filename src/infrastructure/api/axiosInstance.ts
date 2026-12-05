@@ -3,6 +3,9 @@
 import axios from 'axios';
 import { tokenStorage } from '@/infrastructure/auth/tokenStorage';
 import { resolveBaseUrl } from '@/infrastructure/api/apiBaseUrl';
+import { useDemoModeStore } from '@/infrastructure/stores/demoModeStore';
+import { DemoModeBlockedError, demoBlockMessage, maskDemoResponse } from '@/infrastructure/api/demoMask';
+import { toast } from '@/infrastructure/stores/toastStore';
 
 export const axiosInstance = axios.create({
   baseURL: resolveBaseUrl(),
@@ -12,6 +15,14 @@ export const axiosInstance = axios.create({
 });
 
 axiosInstance.interceptors.request.use((config) => {
+  // FEATURE_2612_05 D4 · D9: demo mode sends reads only (login and refresh pass) — see demoMask.ts.
+  if (useDemoModeStore.getState().enabled) {
+    const demoBlock = demoBlockMessage(config.method, config.url, config.responseType);
+    if (demoBlock !== null) {
+      toast.error(demoBlock);
+      throw new DemoModeBlockedError(demoBlock);
+    }
+  }
   const token = tokenStorage.getToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -34,7 +45,11 @@ function clearAndRedirect() {
 }
 
 axiosInstance.interceptors.response.use(
-  (r) => r,
+  // FEATURE_2612_05 D5~D7 · D13~D20: demo mode masks success bodies only.
+  (r) => {
+    if (!useDemoModeStore.getState().enabled) return r;
+    return { ...r, data: maskDemoResponse(r.data, r.config.url) };
+  },
   async (error) => {
     const original = error.config;
     if (error.response?.status !== 401 || original._retry) return Promise.reject(error);
