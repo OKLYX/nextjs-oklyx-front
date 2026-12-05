@@ -1,7 +1,10 @@
 import { tokenStorage } from '@/infrastructure/auth/tokenStorage';
+import { isDemoImageUrl } from '@/infrastructure/api/demoMask';
 
 export function getImageUrl(imageUrl: string | null | undefined, productId?: number): string | null {
   if (!imageUrl) return null;
+  // FEATURE_2612_05 D8: a demo photo never goes through the real-photo proxy.
+  if (isDemoImageUrl(imageUrl)) return imageUrl;
   // Use frontend proxy with token in query parameter
   if (productId) {
     const token = tokenStorage.getToken();
