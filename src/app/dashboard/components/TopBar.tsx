@@ -6,6 +6,7 @@ import { tokenStorage } from '@/infrastructure/auth/tokenStorage';
 import { useAuthStore } from '@/infrastructure/stores/authStore';
 import { useNavigationStore } from '@/infrastructure/stores/navigationStore';
 import { useThemeStore } from '@/infrastructure/stores/themeStore';
+import { useDemoModeStore } from '@/infrastructure/stores/demoModeStore';
 import { AuthRepositoryImpl } from '@/infrastructure/repositories/AuthRepositoryImpl';
 import { ROUTES } from '@/config/routes';
 import { AlertBell } from './AlertBell';
@@ -16,6 +17,8 @@ export function TopBar() {
   const resetNavigation = useNavigationStore((state) => state.resetNavigation);
   const theme = useThemeStore((state) => state.theme);
   const toggleTheme = useThemeStore((state) => state.toggleTheme);
+  const demoEnabled = useDemoModeStore((state) => state.enabled);
+  const setDemoEnabled = useDemoModeStore((state) => state.setEnabled);
   const authRepository = useMemo(() => new AuthRepositoryImpl(), []);
 
   // Avoid hydration mismatch: theme is resolved from localStorage on the client,
@@ -26,6 +29,12 @@ export function TopBar() {
     () => false
   );
   const isDark = mounted && theme === 'dark';
+  const isDemo = mounted && demoEnabled;
+
+  const handleDemoToggle = () => {
+    setDemoEnabled(!demoEnabled);
+    window.location.reload();
+  };
 
   const handleLogout = async () => {
     const refreshToken = tokenStorage.getRefreshToken();
@@ -48,6 +57,26 @@ export function TopBar() {
         {/* 알림 종 (FEATURE_2609_51) — 숫자는 AlertBell 이 alertStore 에서 직접 읽는다.
             🔴 TopBar 에 알림 prop 을 추가하지 않는다. */}
         <AlertBell />
+        {/* Demo mode switch (FEATURE_2612_05 D3) — masks names · photos · amounts and blocks saves; a change reloads the page. */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-medium text-gray-700">데모</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isDemo}
+            aria-label={isDemo ? '데모 모드 끄기' : '데모 모드 켜기'}
+            onClick={handleDemoToggle}
+            className={`relative inline-flex h-7 w-13 items-center rounded-full transition-colors ${
+              isDemo ? 'bg-amber-500' : 'bg-gray-300'
+            }`}
+          >
+            <span
+              className={`inline-flex h-6 w-6 items-center justify-center rounded-full bg-white text-gray-700 shadow transform transition-transform ${
+                isDemo ? 'translate-x-6' : 'translate-x-0.5'
+              }`}
+            />
+          </button>
+        </div>
         {/* Theme switch — toggles Light/Dark mode (persisted via themeStore) */}
         <button
           type="button"

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { TopBar } from './components/TopBar';
+import { DemoModeBanner } from './components/DemoModeBanner';
 import { Navbar } from './components/Navbar';
 import { ToolRail } from './components/ToolRail';
 import { ToolPanel } from './components/ToolPanel';
@@ -162,6 +163,8 @@ export default function DashboardLayout({
           isMobile ? 'pl-0' : isSidebarOpen ? 'pl-56' : 'pl-16'
         } ${openTool ? 'lg:pr-[32rem]' : ''} ${railCollapsed ? 'max-md:pr-0' : ''}`}
       >
+        {/* FEATURE_2612_05 D3: demo mode strip above the top bar. */}
+        <DemoModeBanner />
         <div className="flex items-stretch bg-white max-md:flex-wrap">
           {/* Sidebar toggle — the only one. Lives at the top bar's far left on
               every screen size: desktop pins/collapses the rail, mobile opens
