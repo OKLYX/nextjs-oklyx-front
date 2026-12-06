@@ -1,5 +1,5 @@
 import type { ReadonlyURLSearchParams } from 'next/navigation';
-import type { MasterProductListParams } from '@/domain/entities/MasterProductEntity';
+import type { MasterProductListParams, MasterStockState } from '@/domain/entities/MasterProductEntity';
 
 /**
  * 판매상품 마스터 목록의 조회 조건(page/size/sort/q) 파싱·직렬화 단일 소스 (110/111).
@@ -28,16 +28,27 @@ export const DEFAULT_PAGE = 0;
 export const DEFAULT_SIZE = 25;
 export const DEFAULT_SORT = SORT_OPTIONS[0].value;
 
+export const STOCK_TABS = [
+  { value: 'ALL', label: '전체', countKey: 'all' },
+  { value: 'IN_STOCK', label: '판매 중', countKey: 'inStock' },
+  { value: 'PARTIAL', label: '일부 품절', countKey: 'partial' },
+  { value: 'SOLD_OUT', label: '품절', countKey: 'soldOut' },
+] as const;
+
+export type StockTab = (typeof STOCK_TABS)[number]['value'];
+
 export interface MasterListQuery {
   page: number;
   size: number;
   sort: string;
   q?: string;
+  stock?: MasterStockState;
 }
 
 /**
  * 잘못된 URL 로도 화면이 깨지지 않게 정규화한다(서버 400 을 사용자가 보게 두지 않는다).
  * page: 정수 아님/음수 → 0 · size: PAGE_SIZES 밖 → 25 · sort: SORT_OPTIONS 밖 → 기본값 · q: trim, 빈 문자열이면 없음
+ * stock: not one of IN_STOCK · PARTIAL · SOLD_OUT → none (「전체」, FEATURE_2612_04 / D16)
  */
 export function parseQuery(sp: URLSearchParams | ReadonlyURLSearchParams): MasterListQuery {
   const rawPage = Number(sp.get('page'));
@@ -51,7 +62,10 @@ export function parseQuery(sp: URLSearchParams | ReadonlyURLSearchParams): Maste
 
   const q = (sp.get('q') ?? '').trim();
 
-  return q ? { page, size, sort, q } : { page, size, sort };
+  const rawStock = sp.get('stock') ?? '';
+  const stock = (['IN_STOCK', 'PARTIAL', 'SOLD_OUT'] as const).find((s) => s === rawStock);
+
+  return { page, size, sort, ...(q ? { q } : {}), ...(stock ? { stock } : {}) };
 }
 
 /** 기본값·빈 값 키는 제거해 URL 을 깨끗하게 유지한다. */
@@ -62,6 +76,7 @@ export function toSearchParams(query: MasterListQuery): URLSearchParams {
   if (query.sort !== DEFAULT_SORT) params.set('sort', query.sort);
   const q = query.q?.trim();
   if (q) params.set('q', q);
+  if (query.stock) params.set('stock', query.stock);
   return params;
 }
 
@@ -73,5 +88,6 @@ export function toApiParams(query: MasterListQuery): MasterProductListParams {
     size: query.size,
     sort: query.sort,
     search: search ? search : undefined,
+    stockState: query.stock,
   };
 }

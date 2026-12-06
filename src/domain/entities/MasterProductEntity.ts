@@ -17,6 +17,7 @@ export interface MasterComponent {
 
 // FEATURE_2612_03 / D17: how a master's stock is managed — 「상시 입고」 · 「실제 재고」.
 export type MasterStockMode = 'ALWAYS_STOCKED' | 'ACTUAL';
+export type MasterStockState = 'IN_STOCK' | 'PARTIAL' | 'SOLD_OUT';
 
 export interface MasterOptionItem {
   productId: number;
@@ -413,6 +414,14 @@ export interface MasterProductListParams {
   size: number;
   sort: string; // `field,direction` e.g. createdAt,desc — unknown fields are a 400 on the server
   search?: string; // omitted key = no name filter
+  stockState?: MasterStockState; // omitted key = every state (「전체」 tab)
+}
+
+export interface MasterStockStateCounts {
+  all: number;
+  inStock: number;
+  partial: number;
+  soldOut: number;
 }
 
 // Spring `Page<MasterProductResponse>` — only the fields the UI reads.

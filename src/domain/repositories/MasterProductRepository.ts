@@ -28,6 +28,7 @@ import type {
   MasterUnitStockRequest,
   MasterStockModeRequest,
   MasterChannelReleaseRequest,
+  MasterStockStateCounts,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -89,4 +90,5 @@ export interface MasterProductRepository {
   saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult>;
   changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult>;
   releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult>;
+  getStockStateCounts(search?: string): Promise<MasterStockStateCounts>;
 }
