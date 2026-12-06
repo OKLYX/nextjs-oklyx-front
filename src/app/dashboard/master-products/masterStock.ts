@@ -5,6 +5,7 @@ import type {
   MasterStockResult,
 } from '@/domain/entities/MasterProductEntity';
 import { platformName } from '@/config/platforms';
+import axios from 'axios';
 
 /**
  * Master stock helpers (FEATURE_2612_03) — the one place for sold-out state, mode labels and result lines (web).
@@ -53,9 +54,28 @@ export function soldOutConfirmLines(masters: MasterProductResponse[]): string[] 
     lines.push('상시 입고 모드 마스터는 [품절 해제] 한 번으로 9999개로 돌아갑니다');
   }
   if (masters.some((m) => m.stockMode === 'ACTUAL')) {
-    lines.push('실제 재고 모드 마스터는 낱개 재고가 0 으로 바뀌고, 풀 때 낱개 재고를 다시 입력해야 합니다');
+    lines.push('실제 재고 모드 마스터는 낱개 재고가 0 으로 바뀝니다');
   }
   return lines;
+}
+
+/** Lines of the bulk release confirm dialog (FEATURE_2612_04 / D4 · D17) — [0] is the summary. */
+export function releaseConfirmLines(masters: MasterProductResponse[]): string[] {
+  const lines = [`고른 마스터 ${masters.length}개를 9999개로 마켓에 바로 보냅니다`];
+  const actual = masters.filter((m) => m.stockMode === 'ACTUAL').length;
+  if (actual > 0) {
+    lines.push(`실제 재고 마스터 ${actual}개가 상시 입고로 바뀝니다`);
+  }
+  return lines;
+}
+
+/** FEATURE_2612_04 / D25: the alert after a release refused with 409. */
+export const STOCK_STATE_CHANGED_MESSAGE =
+  '그 사이 품절 상태가 바뀐 마스터가 있어 아무것도 바꾸지 않았습니다. 새로 불러온 뒤 다시 골라 주세요.';
+
+/** FEATURE_2612_04 / R5: a release refused because the sold-out state moved (409). */
+export function isStockStateChanged(e: unknown): boolean {
+  return axios.isAxiosError(e) && e.response?.status === 409;
 }
 
 /** R23: the shortage text when `units` is above 0, otherwise null (list badge · detail component row). */

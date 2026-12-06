@@ -16,9 +16,26 @@ import { MasterProductRepositoryImpl } from '@/infrastructure/repositories/Maste
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { Button } from '@/presentation/components/ui/Button';
-import type { MasterProductResponse, MasterStockResult } from '@/domain/entities/MasterProductEntity';
-import { parseQuery, toApiParams, toSearchParams, type MasterListQuery } from '../masterListQuery';
-import { soldOutConfirmLines } from '../masterStock';
+import { WorkTabs } from '@/app/dashboard/stock/components/WorkTabs';
+import type {
+  MasterProductResponse,
+  MasterStockResult,
+  MasterStockStateCounts,
+} from '@/domain/entities/MasterProductEntity';
+import {
+  parseQuery,
+  STOCK_TABS,
+  toApiParams,
+  toSearchParams,
+  type MasterListQuery,
+  type StockTab,
+} from '../masterListQuery';
+import {
+  isStockStateChanged,
+  releaseConfirmLines,
+  soldOutConfirmLines,
+  STOCK_STATE_CHANGED_MESSAGE,
+} from '../masterStock';
 import { MasterProductSearchCard } from './MasterProductSearchCard';
 import { MasterStockBadges } from './MasterStockBadges';
 import { MasterStockResultList } from './MasterStockResultList';
@@ -41,7 +58,7 @@ import { MasterStockResultList } from './MasterStockResultList';
  * 재조회해야 하는 경로(**같은 조건으로 다시 [검색]**, 삭제 후, 기본 상태에서의 생성)는
  * `reloadTick` 을 올려 강제한다. 앞의 둘은 `updateQuery` 안에서 자동으로 처리된다.
  *
- * FEATURE_2612_03: row checkboxes + [품절 처리] · [품절 해제] act on the current page only (D6 · D7); badges = MasterStockBadges.
+ * FEATURE_2612_03 · 2612_04: row checkboxes; the stock tab (URL `stock`) decides the bulk button — 「판매 중」 · 「일부 품절」 [품절 처리], 「품절」 [품절 해제], 「전체」 none (D3); current page only (D6 · D7); badges = MasterStockBadges.
  */
 export function MasterProductList() {
   const router = useRouter();
@@ -56,7 +73,7 @@ export function MasterProductList() {
   // URL 문자열로 memo — useSearchParams 객체 동일성에 기대면 부모 리렌더마다 파생값이 새로 생긴다.
   const searchKey = searchParams.toString();
   const query = useMemo(() => parseQuery(new URLSearchParams(searchKey)), [searchKey]);
-  const { page, size, sort, q } = query;
+  const { page, size, sort, q, stock } = query;
 
   // 입력 중인 검색어는 로컬 state, 커밋된 검색어는 URL(`q`) — 마운트 시 한 번만 URL 에서 가져온다.
   // URL→입력값 역동기화를 넣지 말 것(뒤로가기로 돌아왔을 때 입력이 튄다).
@@ -75,6 +92,9 @@ export function MasterProductList() {
   const [stockBusy, setStockBusy] = useState(false);
   const [stockResults, setStockResults] = useState<MasterStockResult[] | null>(null);
   const [soldOutOpen, setSoldOutOpen] = useState(false);
+  const [counts, setCounts] = useState<MasterStockStateCounts | null>(null);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
 
 
   /**
@@ -107,6 +127,11 @@ export function MasterProductList() {
     updateQuery({ q: next ? next : undefined });
   }, [searchTerm, updateQuery]);
 
+  const handleTabChange = (next: StockTab) => {
+    setSelected(new Set());
+    updateQuery({ stock: next === 'ALL' ? undefined : next });
+  };
+
   useEffect(() => {
     if (!isAdmin) return;
     let alive = true;
@@ -114,7 +139,10 @@ export function MasterProductList() {
       setIsLoading(true);
       setError('');
       try {
-        const res = await useCase.list(toApiParams({ page, size, sort, q }));
+        const [res, nextCounts] = await Promise.all([
+          useCase.list(toApiParams({ page, size, sort, q, stock })),
+          useCase.getStockStateCounts(q).catch(() => null),
+        ]);
         if (!alive) return;
         // 범위 초과 페이지(?page=99 직접 진입, 조건 변경으로 총 페이지 감소)는 마지막 페이지로 1회 보정.
         // URL 이 실제로 바뀌므로 이 이펙트가 다시 돌고, 보정 후엔 조건이 자연 해제된다(가드 불필요).
@@ -122,12 +150,16 @@ export function MasterProductList() {
           updateQuery({ page: res.totalPages - 1 });
           return;
         }
+        setCounts(nextCounts);
         setMasters(res.content);
         setSelected(new Set());
         setTotalElements(res.totalElements);
         setTotalPages(res.totalPages);
       } catch {
-        if (alive) setError('판매상품 마스터를 불러오지 못했습니다.');
+        if (alive) {
+          setError('판매상품 마스터를 불러오지 못했습니다.');
+          setCounts(null);
+        }
       } finally {
         if (alive) setIsLoading(false);
       }
@@ -135,7 +167,7 @@ export function MasterProductList() {
     return () => {
       alive = false;
     };
-  }, [useCase, isAdmin, page, size, sort, q, reloadTick, updateQuery]);
+  }, [useCase, isAdmin, page, size, sort, q, stock, reloadTick, updateQuery]);
 
   /** 삭제 후: URL 은 그대로 두고 현재 페이지만 재조회. */
   const reloadCurrent = useCallback(() => setReloadTick((tick) => tick + 1), []);
@@ -169,22 +201,29 @@ export function MasterProductList() {
     }
   };
 
-  // No confirm dialog (D19).
+  // Runs from the release confirm (FEATURE_2612_04 / D17); a 409 opens the reload alert (D25).
   const handleRelease = async () => {
     setStockBusy(true);
     setError('');
     try {
       const res = await useCase.releaseSoldOut([...selected]);
       setStockResults(res.results);
+      setReleaseOpen(false);
       reloadCurrent();
     } catch (e) {
-      setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      setReleaseOpen(false);
+      if (isStockStateChanged(e)) {
+        setStaleOpen(true);
+      } else {
+        setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      }
     } finally {
       setStockBusy(false);
     }
   };
 
   const soldOutLines = soldOutConfirmLines(selectedMasters);
+  const releaseLines = releaseConfirmLines(selectedMasters);
 
   const handleDelete = async () => {
     const target = deleteTarget;
@@ -273,21 +312,39 @@ export function MasterProductList() {
         resultCount={totalElements}
       />
 
+      <WorkTabs
+        tabs={STOCK_TABS.map((tab) => ({
+          value: tab.value,
+          label: counts ? `${tab.label} (${counts[tab.countKey]})` : tab.label,
+        }))}
+        value={stock ?? 'ALL'}
+        onChange={handleTabChange}
+      />
+
       {error && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       <div className="flex items-center gap-2 max-md:flex-wrap">
         <span className="text-sm text-gray-700">선택 {selected.size}개</span>
-        <Button
-          size="sm"
-          variant="danger"
-          onClick={() => setSoldOutOpen(true)}
-          disabled={selected.size === 0 || stockBusy}
-        >
-          {stockBusy ? <Spinner label="처리 중..." /> : '품절 처리'}
-        </Button>
-        <Button size="sm" variant="secondary" onClick={handleRelease} disabled={selected.size === 0 || stockBusy}>
-          {stockBusy ? <Spinner label="처리 중..." /> : '품절 해제'}
-        </Button>
+        {(stock === 'IN_STOCK' || stock === 'PARTIAL') && (
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => setSoldOutOpen(true)}
+            disabled={selected.size === 0 || stockBusy}
+          >
+            {stockBusy ? <Spinner label="처리 중..." /> : '품절 처리'}
+          </Button>
+        )}
+        {stock === 'SOLD_OUT' && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setReleaseOpen(true)}
+            disabled={selected.size === 0 || stockBusy}
+          >
+            {stockBusy ? <Spinner label="처리 중..." /> : '품절 해제'}
+          </Button>
+        )}
       </div>
 
       {stockResults && <MasterStockResultList results={stockResults} onClose={() => setStockResults(null)} />}
@@ -331,7 +388,7 @@ export function MasterProductList() {
               {masters.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-sm text-gray-500">
-                    {q ? '검색 결과가 없습니다.' : '등록된 판매상품 마스터가 없습니다.'}
+                    {q || stock ? '검색 결과가 없습니다.' : '등록된 판매상품 마스터가 없습니다.'}
                   </td>
                 </tr>
               ) : (
@@ -455,6 +512,36 @@ export function MasterProductList() {
             </ul>
           </div>
         }
+      />
+
+      <ConfirmDialog
+        isOpen={releaseOpen}
+        title="품절 해제"
+        confirmText="품절 해제"
+        isLoading={stockBusy}
+        onConfirm={handleRelease}
+        onCancel={() => setReleaseOpen(false)}
+        message={
+          <div className="space-y-2 text-left">
+            <p>{releaseLines[0]}</p>
+            <ul className="list-disc pl-5 text-sm text-gray-600">
+              {releaseLines.slice(1).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        }
+      />
+
+      <ConfirmDialog
+        isOpen={staleOpen}
+        title="품절 해제"
+        message={STOCK_STATE_CHANGED_MESSAGE}
+        confirmText="새로 불러오기"
+        onConfirm={() => {
+          setStaleOpen(false);
+          reloadCurrent();
+        }}
       />
     </PageContainer>
   );
