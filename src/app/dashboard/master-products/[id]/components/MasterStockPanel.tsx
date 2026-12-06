@@ -24,7 +24,7 @@ type UnitDialog = 'FIX' | 'TO_ACTUAL' | null;
 type ModeConfirm = 'TO_ACTUAL_SOLD_OUT' | 'TO_ALWAYS' | null;
 
 const CONFIRM_MESSAGE: Record<Exclude<ModeConfirm, null>, string> = {
-  TO_ACTUAL_SOLD_OUT: '품절 중인 마스터라 낱개 재고를 0 으로 두고 실제 재고 모드로 바꿉니다. 풀 때 낱개 재고를 입력하세요.',
+  TO_ACTUAL_SOLD_OUT: '품절 중인 마스터라 낱개 재고를 0 으로 두고 실제 재고 모드로 바꿉니다.',
   TO_ALWAYS: '상시 입고 모드로 바꾸면 품절이 아닌 옵션은 9999개로 바로 마켓에 나갑니다.',
 };
 

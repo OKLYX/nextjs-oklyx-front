@@ -11,6 +11,7 @@ import type {
 } from '@/domain/entities/ListingRegistrationEntity';
 import { Button } from '@/presentation/components/ui/Button';
 import { Modal } from '@/presentation/components/ui/Modal';
+import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { MasterProductUseCase } from '@/application/usecases/MasterProductUseCase';
 import { MasterProductRepositoryImpl } from '@/infrastructure/repositories/MasterProductRepositoryImpl';
 import type {
@@ -19,6 +20,12 @@ import type {
   MasterUnitInput,
 } from '@/domain/entities/MasterProductEntity';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
+import {
+  channelSoldOut,
+  isStockStateChanged,
+  masterSoldOutState,
+  STOCK_STATE_CHANGED_MESSAGE,
+} from '@/app/dashboard/master-products/masterStock';
 import { UnitStockForm } from './UnitStockForm';
 
 interface ChannelStockModalProps {
@@ -47,6 +54,7 @@ interface ChannelStockModalProps {
  * - 헤더에 `channelLabel`(판매자 · 플랫폼)을 찍는다 — 매트릭스 셀마다 열리는 모달이라
  *   어느 채널을 고치는 중인지 모달 안에서 확인할 수 있어야 한다.
  * FEATURE_2612_03: stockMode decides the row — ALWAYS_STOCKED = [판매중]/[품절] (legacy numbers keep the input), ACTUAL = text only (D45); channel-only rows keep the input. [이 채널 품절] = 0 for every active row through setOptionStocks; [품절 해제] = E6.
+ * FEATURE_2612_04 / D7 · D18 · D23: one button — [품절 해제] when every active row is 0 or the master is sold out, else [이 채널 품절]; a 409 shows the reload alert (D25).
  */
 export function ChannelStockModal({
   listingId,
@@ -74,6 +82,9 @@ export function ChannelStockModal({
   const [busy, setBusy] = useState<'SOLD_OUT' | 'RELEASE' | null>(null);
   const [stockResult, setStockResult] = useState<MasterStockResult | null>(null);
   const [releaseUnitsOpen, setReleaseUnitsOpen] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
+  const [liveMasterSoldOut, setLiveMasterSoldOut] = useState(masterSoldOut);
+  const [staleShown, setStaleShown] = useState(false);
 
   // Hide inactive options and reseed the input buffer from the server values.
   // ⚠️ `?? ''` only — `0`(품절) must stay `0`, never collapse into '' with `||`.
@@ -111,7 +122,7 @@ export function ChannelStockModal({
 
   const handleSave = async () => {
     if (dirty.length === 0) {
-      onClose();
+      handleClose();
       return;
     }
     setIsSaving(true);
@@ -189,22 +200,45 @@ export function ChannelStockModal({
       applyOptions(fresh.options);
       onSaved();
     } catch (e: unknown) {
-      setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      if (isStockStateChanged(e)) {
+        setReleaseUnitsOpen(false);
+        setStaleOpen(true);
+        setStaleShown(true);
+      } else {
+        setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      }
     } finally {
       setBusy(null);
     }
   };
 
   const handleReleaseClick = () => {
-    if (stockMode === 'ACTUAL' && masterSoldOut) {
+    if (stockMode === 'ACTUAL' && liveMasterSoldOut) {
       setReleaseUnitsOpen(true);
       return;
     }
     void runRelease();
   };
 
+  const handleClose = () => {
+    if (staleShown) onSaved();
+    onClose();
+  };
+
+  const reloadOptions = async () => {
+    setError('');
+    try {
+      const [res, master] = await Promise.all([useCase.getListingOptions(listingId), masterUseCase.getById(masterId)]);
+      applyOptions(res.options);
+      setLiveMasterSoldOut(masterSoldOutState(master.options) === 'SOLD_OUT');
+    } catch {
+      setError('옵션 재고를 불러오지 못했습니다.');
+    }
+  };
+
   const isLinked = (r: ListingOptionSummary) => r.masterOptionId != null && !r.channelOnly;
   const hasChannelOnly = rows.some((r) => !isLinked(r));
+  const channelIsSoldOut = channelSoldOut(liveMasterSoldOut, rows.map((r) => r.stockQuantity));
   const toggleBase = 'rounded px-2 py-1 text-xs font-medium disabled:opacity-50';
   const toggleOn = `${toggleBase} bg-blue-600 text-white`;
   const toggleOff = `${toggleBase} border border-gray-300 text-gray-700`;
@@ -212,7 +246,7 @@ export function ChannelStockModal({
   return (
     <Modal
       isOpen
-      onClose={onClose}
+      onClose={handleClose}
       title="채널별 재고 설정"
     >
       <p className="truncate text-xs text-gray-500">{channelLabel}</p>
@@ -260,19 +294,11 @@ export function ChannelStockModal({
           <div className="mb-3 flex gap-2 max-md:flex-wrap">
             <button
               type="button"
-              onClick={handleChannelSoldOut}
+              onClick={channelIsSoldOut ? handleReleaseClick : handleChannelSoldOut}
               disabled={isLoading || isSaving || busy !== null}
               className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
             >
-              {busy === 'SOLD_OUT' ? <Spinner label="처리 중..." /> : '이 채널 품절'}
-            </button>
-            <button
-              type="button"
-              onClick={handleReleaseClick}
-              disabled={isLoading || isSaving || busy !== null}
-              className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-            >
-              {busy === 'RELEASE' ? <Spinner label="처리 중..." /> : '품절 해제'}
+              {busy !== null ? <Spinner label="처리 중..." /> : channelIsSoldOut ? '품절 해제' : '이 채널 품절'}
             </button>
           </div>
           {releaseUnitsOpen ? (
@@ -407,7 +433,7 @@ export function ChannelStockModal({
       <div className="mt-5 flex justify-end gap-2 max-md:flex-wrap">
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleClose}
           disabled={isSaving}
           className="rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
         >
@@ -423,6 +449,18 @@ export function ChannelStockModal({
           {isSaving ? <Spinner label="저장 중..." /> : '저장'}
         </Button>
       </div>
+
+      <ConfirmDialog
+        nested
+        isOpen={staleOpen}
+        title="품절 해제"
+        message={STOCK_STATE_CHANGED_MESSAGE}
+        confirmText="새로 불러오기"
+        onConfirm={() => {
+          setStaleOpen(false);
+          void reloadOptions();
+        }}
+      />
     </Modal>
   );
 }

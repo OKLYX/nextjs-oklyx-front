@@ -47,6 +47,7 @@ import type {
   MasterOptionResponse,
   MasterPlatformCategory,
   MasterProductResponse,
+  MasterStockMode,
   MasterStockResult,
   MasterUnitInput,
 } from '@/domain/entities/MasterProductEntity';
@@ -113,10 +114,11 @@ import {
 } from './BulkApprovalRefreshDialog';
 import { MARKET_OPTION_LOCK_REASON } from './ListingDetailPanel';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
-import { soldOutConfirmLines } from '../../masterStock';
+import { isStockStateChanged, masterSoldOutState, soldOutConfirmLines, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
 import { MasterStockPanel } from './MasterStockPanel';
 import { UnitStockDialog } from './UnitStockDialog';
+import { ReleaseModeDialog } from './ReleaseModeDialog';
 import { Button } from '@/presentation/components/ui/Button';
 import { platformDisplayName, platformName } from '@/config/platforms';
 import { ELEVENST_KEYS } from '@/domain/entities/ElevenstShipping';
@@ -142,7 +144,7 @@ interface CoverageMatrixProps {
  *
  * ⚠️ The far right of the header has [마스터 삭제] (hard delete, 2609_72). On success this screen is gone, so it
  * **`replace`s to the list state the user came from** (`listReturnHref`) — a failure stays here with a banner.
- * FEATURE_2612_03: [품절 처리] · [품절 해제] sit just left of it; [마스터 삭제] stays last.
+ * FEATURE_2612_03 · 2612_04: one sold-out button sits just left of it — [품절 해제] when every option is 0, else [품절 처리] (D5); [마스터 삭제] stays last.
  */
 /**
  * Why a channel cannot be made for a seller without outbound/return places (user decision 2026-08-28) — the same
@@ -454,11 +456,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // FEATURE_2612_03: header [품절 처리] · [품절 해제] of this master.
+  // FEATURE_2612_03 · 2612_04: the one header sold-out button of this master (D5) and its release-mode chooser (D6).
   const [stockBusy, setStockBusy] = useState(false);
   const [stockResults, setStockResults] = useState<MasterStockResult[] | null>(null);
   const [soldOutOpen, setSoldOutOpen] = useState(false);
   const [releaseUnitsOpen, setReleaseUnitsOpen] = useState(false);
+  const [releaseModeOpen, setReleaseModeOpen] = useState(false);
+  const [staleOpen, setStaleOpen] = useState(false);
 
   // Fetch per-channel generated assets (thumbnail + detail HTML) in one call each,
   // N calls total, without blocking the table render. Each failure is absorbed as
@@ -1229,13 +1233,9 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
     }
   };
 
-  // FEATURE_2612_03 / D19 · R6: ALWAYS_STOCKED releases at once (no confirm); ACTUAL asks for the unit stocks first.
-  const handleReleaseClick = async () => {
+  // FEATURE_2612_04 / D6: the release asks for the stock mode first — 「상시 입고」 = E2, 「실제 재고」 = unit stocks then E4 with release (D14).
+  const handleReleaseAlways = async () => {
     if (master === null || stockBusy) return;
-    if (master.stockMode !== 'ALWAYS_STOCKED') {
-      setReleaseUnitsOpen(true);
-      return;
-    }
     setStockBusy(true);
     setError('');
     try {
@@ -1243,10 +1243,17 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
       setStockResults(res.results);
       void load();
     } catch (e: unknown) {
-      setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      if (isStockStateChanged(e)) setStaleOpen(true);
+      else setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
     } finally {
       setStockBusy(false);
     }
+  };
+
+  const handlePickReleaseMode = (mode: MasterStockMode) => {
+    setReleaseModeOpen(false);
+    if (mode === 'ALWAYS_STOCKED') void handleReleaseAlways();
+    else setReleaseUnitsOpen(true);
   };
 
   const handleReleaseWithUnits = async (units: MasterUnitInput[]) => {
@@ -1260,13 +1267,15 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
       void load();
     } catch (e: unknown) {
       setReleaseUnitsOpen(false);
-      setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      if (isStockStateChanged(e)) setStaleOpen(true);
+      else setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
     } finally {
       setStockBusy(false);
     }
   };
 
   const soldOutLines = master ? soldOutConfirmLines([master]) : [];
+  const masterSoldOut = master !== null && masterSoldOutState(master.options) === 'SOLD_OUT';
 
   // Channel shipping override saved (75): patch just this cell's generated data in
   // place (holds the new shippingOverride) — no full reload, so thumbnails don't reflash.
@@ -1400,21 +1409,12 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
             )}
             <button
               type="button"
-              onClick={() => setSoldOutOpen(true)}
+              onClick={masterSoldOut ? () => setReleaseModeOpen(true) : () => setSoldOutOpen(true)}
               disabled={master === null || stockBusy || busy}
               title={master === null ? '마스터를 불러오는 중입니다' : undefined}
               className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
             >
-              {stockBusy ? <Spinner label="처리 중..." /> : '품절 처리'}
-            </button>
-            <button
-              type="button"
-              onClick={handleReleaseClick}
-              disabled={master === null || stockBusy || busy}
-              title={master === null ? '마스터를 불러오는 중입니다' : undefined}
-              className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-            >
-              {stockBusy ? <Spinner label="처리 중..." /> : '품절 해제'}
+              {stockBusy ? <Spinner label="처리 중..." /> : masterSoldOut ? '품절 해제' : '품절 처리'}
             </button>
             {/* 마스터 삭제(2609_72) — 물품 상세와 같은 자리다: 상세 머리말 오른쪽 끝, 파괴적 액션이
                 맨 마지막. 🔴 이 화면의 삭제 버튼은 이 하나뿐이다(섹션마다 두 번째 삭제를 만들지 말 것).
@@ -1606,6 +1606,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         }
       />
 
+      <ReleaseModeDialog
+        isOpen={releaseModeOpen}
+        currentMode={master?.stockMode ?? 'ALWAYS_STOCKED'}
+        onPick={handlePickReleaseMode}
+        onClose={() => setReleaseModeOpen(false)}
+      />
+
       <UnitStockDialog
         isOpen={releaseUnitsOpen}
         masterId={masterId}
@@ -1614,6 +1621,17 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         busy={stockBusy}
         onSubmit={handleReleaseWithUnits}
         onClose={() => setReleaseUnitsOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={staleOpen}
+        title="품절 해제"
+        message={STOCK_STATE_CHANGED_MESSAGE}
+        confirmText="새로 불러오기"
+        onConfirm={() => {
+          setStaleOpen(false);
+          void load();
+        }}
       />
 
       {/* 2609_78/D50·D52: [상품 관계 한눈에 보기]가 켜지면 3단 = 왼쪽 물품 패널 · 가운데 마스터(편집 탭) ·

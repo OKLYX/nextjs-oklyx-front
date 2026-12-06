@@ -78,6 +78,11 @@ export function isStockStateChanged(e: unknown): boolean {
   return axios.isAxiosError(e) && e.response?.status === 409;
 }
 
+/** FEATURE_2612_04 / D18 · D23: the channel window shows [품절 해제] — every active channel stock is 0, or the master is sold out. */
+export function channelSoldOut(masterSoldOut: boolean, activeStocks: (number | null)[]): boolean {
+  return masterSoldOut || (activeStocks.length > 0 && activeStocks.every((s) => s === 0));
+}
+
 /** R23: the shortage text when `units` is above 0, otherwise null (list badge · detail component row). */
 export function shortageLabel(units: number | undefined): string | null {
   return units !== undefined && units > 0 ? `재고 부족 ${units}개` : null;
