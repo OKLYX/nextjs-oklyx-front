@@ -32,6 +32,7 @@ import type {
   MasterUnitStockRequest,
   MasterStockModeRequest,
   MasterChannelReleaseRequest,
+  MasterStockStateCounts,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -50,6 +51,7 @@ export class MasterProductRepositoryImpl implements MasterProductRepository {
         size: params.size,
         sort: params.sort,
         search: params.search,
+        stockState: params.stockState,
       },
     });
     return response.data.data;
@@ -260,6 +262,11 @@ export class MasterProductRepositoryImpl implements MasterProductRepository {
 
   async releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult> {
     const response = await axiosInstance.post(`${base}/${id}/channels/${listingId}/sold-out/release`, data);
+    return response.data.data;
+  }
+
+  async getStockStateCounts(search?: string): Promise<MasterStockStateCounts> {
+    const response = await axiosInstance.get(`${base}/stock-state-counts`, { params: { search } });
     return response.data.data;
   }
 }
