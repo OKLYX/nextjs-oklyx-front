@@ -1,4 +1,5 @@
 import type {
+  CorrectionLot,
   FillCandidate,
   FillLot,
   IntakeBarcode,
@@ -7,6 +8,8 @@ import type {
   StockDaily,
 } from '@/domain/entities/StockLotEntity';
 import type {
+  DailyAttachRequest,
+  DailyCorrectRequest,
   DailyDateMoveRequest,
   DailyRowEditRequest,
   IntakeRequest,
@@ -42,6 +45,12 @@ export interface StockLotRepository {
   fillLots(movementId: number): Promise<FillLot[]>;
   /** [채우기] (FEATURE_2611_22 D3). */
   fill(request: StockFillRequest): Promise<void>;
+  /** The correction of a row without an amount field (FEATURE_2612_06 D3 · D20). */
+  correctRow(request: DailyCorrectRequest): Promise<void>;
+  /** The lots an older minus adjustment may be attached to (FEATURE_2612_06 D12). */
+  attachLots(movementId: number): Promise<CorrectionLot[]>;
+  /** Ties an older minus adjustment to the picked lot (FEATURE_2612_06 D12 · D22). */
+  attachRow(request: DailyAttachRequest): Promise<void>;
   debtPairs(): Promise<SellerDebtPair[]>;
   debtEntries(sellerAId: number, sellerBId: number): Promise<SellerDebtEntry[]>;
   settle(request: SettlementRequest): Promise<void>;

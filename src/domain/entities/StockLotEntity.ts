@@ -1,4 +1,5 @@
-import type { StockBalance, StockMovementType, StockReason } from './StockEntity';
+import type { StockBalance, StockMergedRow, StockMovementType, StockReason } from './StockEntity';
+import { STOCK_MOVEMENT_TYPE_LABELS, STOCK_REASON_LABELS } from './StockEntity';
 import type { ReceiptSummary } from './PurchaseReceiptEntity';
 
 /**
@@ -73,6 +74,135 @@ export interface StockDailyRow {
   fillable: boolean;
   /** The row got its lot later — `filledLaterLabel(sourceMovedOn)` (FEATURE_2611_22 D9). */
   filledLater: boolean;
+  /** The count with its corrections merged, signed (FEATURE_2612_06 D2); null = no correction rows. */
+  correctedQuantity: number | null;
+  /** The correction rows of this row, id ascending (FEATURE_2612_06 D2 · D13); empty = none. */
+  corrections: StockCorrection[];
+  /** false = an intake on a receipt with its photo, which cannot be corrected (FEATURE_2612_06 D5 · D21). */
+  correctable: boolean;
+  /** An older minus adjustment that may be attached to the lot it fixed (FEATURE_2612_06 D12 · D22). */
+  attachable: boolean;
+  /** The empty count of a `fillable` row (FEATURE_2612_06 R12); null elsewhere. */
+  emptyQuantity: number | null;
+  /** The per-lot pieces of this row, lot day then lot id ascending (FEATURE_2612_06 D30 · D37); empty = none. */
+  allocations: StockAllocationPiece[];
+  /** What left with this row as its lot, outbound day then id ascending (FEATURE_2612_06 D44 · R21); empty = none. */
+  lotUses: StockLotUse[];
+}
+
+/** One outgoing row that took pieces from a lot (FEATURE_2612_06 D44). */
+export interface StockLotUse {
+  movementId: number;
+  movedOn: string;
+  movementType: StockMovementType;
+  reason: StockReason | null;
+  orderNumber: string | null;
+  orderSellerName: string | null;
+  quantity: number;
+}
+
+/** One correction row of a daily row (FEATURE_2612_06 D2 · D13). `correctedAt` = KST wall clock. */
+export interface StockCorrection {
+  movementId: number;
+  quantity: number;
+  correctedBy: string | null;
+  correctedAt: string;
+  note: string | null;
+}
+
+/** One lot piece of a daily row, merged per lot (FEATURE_2612_06 D30 · D37). */
+export interface StockAllocationPiece {
+  lotId: number;
+  lotMovedOn: string;
+  quantity: number;
+  filledLater: boolean;
+}
+
+/** One lot an older adjustment may be attached to (FEATURE_2612_06 D12). */
+export interface CorrectionLot {
+  lotId: number;
+  movedOn: string;
+  sellerName: string;
+  quantity: number;
+}
+
+/** The fixed texts of the correction (FEATURE_2612_06 §3-6). */
+export const CORRECT_QUANTITY_LABEL = '맞는 개수';
+export const CORRECTION_NOTE_LABEL = '메모';
+export const ATTACH_LOT_LABEL = '고친 입고';
+export const CORRECTIONS_TITLE = '정정 내역';
+export const ALLOCATIONS_TITLE = '입고별 내역';
+export const EXPAND_LABEL = '펼치기';
+export const COLLAPSE_LABEL = '접기';
+export const PHOTO_RECEIPT_CORRECTION_MESSAGE = '사진 영수증으로 들어온 입고는 정정할 수 없습니다.';
+export const PICK_PLACEHOLDER = '고르세요';
+export const COUNT_ERROR_MESSAGE = '맞는 개수는 0 이상이어야 합니다.';
+export const LOT_USES_TITLE = '이 입고에서 나간 것';
+
+/** 「12/1」 of a YYYY-MM-DD day — month and date without a leading zero. */
+const shortDay = (day: string) => {
+  const [, month, date] = day.split('-');
+  return `${Number(month)}/${Number(date)}`;
+};
+
+/** The kind of a ledger row: 「{type} · {reason}」, or 「{type}」 without a reason (FEATURE_2612_06 §3-6). */
+export function movementKindLabel(movementType: StockMovementType, reason: StockReason | null): string {
+  const type = STOCK_MOVEMENT_TYPE_LABELS[movementType] ?? movementType;
+  const reasonLabel = reason ? STOCK_REASON_LABELS[reason] ?? reason : '';
+  return reasonLabel ? `${type} · ${reasonLabel}` : type;
+}
+
+/** One line of 「이 입고에서 나간 것」: day · kind · order number · order seller · count, nulls left out (FEATURE_2612_06 D44). */
+export function lotUseText(use: StockLotUse): string {
+  return [
+    shortDay(use.movedOn),
+    movementKindLabel(use.movementType, use.reason),
+    use.orderNumber,
+    use.orderSellerName,
+    `${use.quantity}개`,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+}
+
+/** One line of an opened history row: day · kind · signed count (FEATURE_2612_06 D49). */
+export function mergedRowText(row: StockMergedRow): string {
+  return [
+    shortDay(row.movedOn),
+    movementKindLabel(row.movementType, row.reason),
+    `${row.quantity > 0 ? '+' : ''}${row.quantity}개`,
+  ].join(' · ');
+}
+
+/** The count cell of a daily row: 「19」, or 「19 → 4」 with corrections (FEATURE_2612_06 D2). */
+export function dailyQuantityText(row: StockDailyRow): string {
+  return row.correctedQuantity === null ? String(row.quantity) : `${row.quantity} → ${row.correctedQuantity}`;
+}
+
+/** The count the 「맞는 개수」 field starts with — the merged count, unsigned (FEATURE_2612_06 D9). */
+export function currentCount(quantity: number, correctedQuantity: number | null): number {
+  return Math.abs(correctedQuantity ?? quantity);
+}
+
+/** 「입고별 내역」: 「12/1 입고 3개 · 새 입고 2개」 (FEATURE_2612_06 D30 · D37). */
+export function allocationText(row: StockDailyRow): string {
+  return row.allocations
+    .map((piece) =>
+      piece.lotId === row.movementId
+        ? `새 입고 ${piece.quantity}개`
+        : `${shortDay(piece.lotMovedOn)} 입고 ${piece.quantity}개`
+    )
+    .join(' · ');
+}
+
+/** One 「고친 입고」 choice: 「12/1 · A상사 · 남은 5개」 (FEATURE_2612_06 D12). */
+export function attachLotText(lot: CorrectionLot): string {
+  return `${shortDay(lot.movedOn)} · ${lot.sellerName} · 남은 ${lot.quantity}개`;
+}
+
+/** The row has something to open with 「펼치기」 (FEATURE_2612_06 D2 · D30 · D44). */
+export function hasRowDetails(row: StockDailyRow): boolean {
+  return row.corrections.length > 0 || row.allocations.length > 0 || row.lotUses.length > 0;
 }
 
 /** One day correction of a daily row (FEATURE_2611_21 D7 · D24). `editedAt` = KST wall clock as stored. */
@@ -317,6 +447,8 @@ export interface RowEditTarget {
   receiptId: number | null;
   dateField: 'EDIT' | 'LOCKED' | null;
   dateEdits: StockDateEdit[];
+  correctable: boolean;
+  correctedQuantity: number | null;
 }
 
 const RECEIPT_FIELD: Record<ReceiptKind, 'PICK' | 'LATER_PHOTO' | 'FIXED'> = {
@@ -347,6 +479,8 @@ export function rowEditTarget(row: StockDailyRow): RowEditTarget | null {
     receiptId: row.receiptId,
     dateField: row.recordId !== null && row.receiptKind === 'RECEIPT' ? 'LOCKED' : 'EDIT',
     dateEdits: row.dateEdits,
+    correctable: row.correctable,
+    correctedQuantity: row.correctedQuantity,
   };
 }
 
@@ -366,6 +500,8 @@ export function shareEditTarget(row: StockDailyRow, share: StockDailyShare): Row
     receiptId: share.receiptId,
     dateField: null,
     dateEdits: [],
+    correctable: false,
+    correctedQuantity: null,
   };
 }
 

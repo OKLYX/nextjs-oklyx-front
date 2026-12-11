@@ -11,21 +11,29 @@ import type { SellerCard } from '@/domain/entities/SellerCardEntity';
 import type { Seller } from '@/domain/entities/SellerEntity';
 import type { ReceiptSummary } from '@/domain/entities/PurchaseReceiptEntity';
 import {
+  CORRECTION_NOTE_LABEL,
+  CORRECT_QUANTITY_LABEL,
+  COUNT_ERROR_MESSAGE,
+  PHOTO_RECEIPT_CORRECTION_MESSAGE,
   RECEIPT_ROW_DATE_MESSAGE,
+  currentCount,
   dayReceiptChoices,
   formatWonOrUnknown,
   movedMessage,
   receiptChoiceLabel,
   sellerSwitchMessage,
   type RowEditTarget,
+  type StockDailyRow,
 } from '@/domain/entities/StockLotEntity';
 import type { DailyRowEditRequest } from '@/application/dto/StockLotDTOs';
 import { toast } from '@/infrastructure/stores/toastStore';
+import { openFillFlow } from '@/infrastructure/stores/fillFlowStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { Button } from '@/presentation/components/ui/Button';
 import { Modal } from '@/presentation/components/ui/Modal';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { DateEditHistory } from './DateEditHistory';
+import { RowDetails } from './RowDetails';
 
 /**
  * The row popup of 「일별 입출고 내역」 (FEATURE_2611_17 D5 · D6 · D17 ~ D23) — one row or share, one save.
@@ -41,6 +49,9 @@ import { DateEditHistory } from './DateEditHistory';
  * - 「날짜」 on top (FEATURE_2611_21 D9, `target.dateField`): starts at the screen day and travels as `newMovedOn` only
  *   when changed; LOCKED = off with `RECEIPT_ROW_DATE_MESSAGE`; a share has none. A moved day shows
  *   「○월 ○일로 옮겼습니다.」 instead of 「저장했습니다.」. The row's day corrections are listed last (D24).
+ * - FEATURE_2612_06 D9 · D20 · D21: a row (not a share) has 「맞는 개수」 and 「메모」 after 「판매자」 — off with
+ *   `PHOTO_RECEIPT_CORRECTION_MESSAGE` when not correctable; a raised count opens the 「채울까요?」 flow (D11 · D34). The
+ *   row's corrections and lot pieces (`RowDetails`) sit above the day corrections.
  */
 
 const FORM_ID = 'row-edit-form';
@@ -56,6 +67,8 @@ const LABEL_CLASS = 'block text-sm font-medium text-gray-700 mb-1';
 interface RowEditModalProps {
   /** The row or share to edit; null = closed. A new object on every click resets the fields. */
   target: RowEditTarget | null;
+  /** The row behind `target`, for its corrections and lot pieces (FEATURE_2612_06); null for a share. */
+  row: StockDailyRow | null;
   /** The screen day — the day of the receipts offered and of a new receipt from the photo. */
   date: string;
   sellers: Seller[];
@@ -63,7 +76,7 @@ interface RowEditModalProps {
   onSaved: () => void | Promise<void>;
 }
 
-export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEditModalProps) {
+export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: RowEditModalProps) {
   const lotUseCase = useMemo(() => new StockLotUseCase(new StockLotRepositoryImpl()), []);
   const cardUseCase = useMemo(() => new SellerCardUseCase(new SellerCardRepositoryImpl()), []);
   const receiptUseCase = useMemo(() => new PurchaseReceiptUseCase(new PurchaseReceiptRepositoryImpl()), []);
@@ -80,6 +93,8 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
   const [cards, setCards] = useState<SellerCard[]>([]);
   const [receipts, setReceipts] = useState<ReceiptSummary[]>([]);
   const [pendingReceipt, setPendingReceipt] = useState<ReceiptSummary | null>(null);
+  const [count, setCount] = useState('');
+  const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -98,6 +113,8 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
       setPhoto(null);
       setCardChoice('');
       setPendingReceipt(null);
+      setCount(String(currentCount(target.quantity, target.correctedQuantity)));
+      setNote('');
       setError('');
       const [loadedCards, loadedReceipts] = await Promise.all([
         cardUseCase.getVisible().catch(() => [] as SellerCard[]),
@@ -120,6 +137,7 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
   const isNewReceipt = target.receipt === 'PICK' && receiptChoice === NEW_RECEIPT;
   const sellerCards = cards.filter((card) => card.sellerId === sellerId);
   const fixedReceipt = receipts.find((r) => r.id === target.receiptId);
+  const startCount = currentCount(target.quantity, target.correctedQuantity);
 
   const changeSeller = (nextId: number) => {
     setSellerId(nextId);
@@ -157,6 +175,11 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
       setError('금액은 0 이상 숫자만 입력할 수 있습니다.');
       return;
     }
+    if (target.movementId !== null && target.correctable && !/^\d+$/.test(count.trim())) {
+      setError(COUNT_ERROR_MESSAGE);
+      return;
+    }
+    const countChanged = Number(count) !== startCount;
     if (isNewReceipt && photo === null) {
       setError('영수증 사진을 고르세요.');
       return;
@@ -169,7 +192,7 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
     const sellerChanged = target.sellerEditable && sellerId !== target.sellerId;
     const receiptPicked = target.receipt === 'PICK' && pickedReceipt !== null;
     const dateChanged = target.dateField === 'EDIT' && movedOn !== date;
-    if (!sellerChanged && typed === '' && sendPhoto === null && !receiptPicked && !dateChanged) {
+    if (!sellerChanged && typed === '' && sendPhoto === null && !receiptPicked && !dateChanged && !countChanged) {
       setError('바꿀 내용이 없습니다.');
       return;
     }
@@ -185,11 +208,17 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
       ...(receiptPicked && pickedReceipt ? { receiptId: pickedReceipt.id } : {}),
       ...(isNewReceipt && cardChoice !== UNKNOWN_CARD ? { cardId: Number(cardChoice) } : {}),
       ...(dateChanged ? { newMovedOn: movedOn } : {}),
+      ...(countChanged ? { correctedQuantity: Number(count) } : {}),
+      ...(note.trim() !== '' ? { correctionNote: note.trim() } : {}),
     };
     setIsSubmitting(true);
     try {
       await lotUseCase.editRow(date, sendPhoto, request);
       toast.success(dateChanged ? movedMessage(movedOn) : '저장했습니다.');
+      // FEATURE_2612_06 D11 · D34: a raised count may fill outbound rows without a lot.
+      if (target.movementId !== null && countChanged && Number(count) > startCount) {
+        openFillFlow([target.movementId]);
+      }
       await onSaved();
     } catch (err) {
       setError(extractErrorMessage(err, '저장하지 못했습니다.'));
@@ -214,7 +243,9 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
           !reflectToBasePrice ||
           receiptChoice !== NO_RECEIPT ||
           photo !== null ||
-          cardChoice !== ''
+          cardChoice !== '' ||
+          count !== String(currentCount(target.quantity, target.correctedQuantity)) ||
+          note !== ''
         }
         footer={
           <>
@@ -277,6 +308,37 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
               </>
             )}
           </div>
+
+          {target.movementId !== null && (
+            <>
+              <div>
+                <label className={LABEL_CLASS}>{CORRECT_QUANTITY_LABEL}</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={count}
+                  onChange={(e) => setCount(e.target.value)}
+                  disabled={isSubmitting || !target.correctable}
+                  className={`${INPUT_CLASS} w-24 text-right`}
+                />
+                {!target.correctable && (
+                  <p className="text-xs text-gray-500">{PHOTO_RECEIPT_CORRECTION_MESSAGE}</p>
+                )}
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>{CORRECTION_NOTE_LABEL}</label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  disabled={isSubmitting || !target.correctable}
+                  className={`${INPUT_CLASS} w-full`}
+                />
+              </div>
+            </>
+          )}
 
           {target.price !== null && (
             <div className="space-y-2">
@@ -393,6 +455,7 @@ export function RowEditModal({ target, date, sellers, onClose, onSaved }: RowEdi
             </div>
           )}
 
+          {row !== null && <RowDetails row={row} />}
           <DateEditHistory edits={target.dateEdits} />
         </form>
       </Modal>
