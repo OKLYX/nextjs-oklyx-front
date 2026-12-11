@@ -1,6 +1,7 @@
 import { axiosInstance } from '@/infrastructure/api/axiosInstance';
 import type { StockLotRepository } from '@/domain/repositories/StockLotRepository';
 import type {
+  CorrectionLot,
   FillCandidate,
   FillLot,
   IntakeBarcode,
@@ -9,6 +10,8 @@ import type {
   StockDaily,
 } from '@/domain/entities/StockLotEntity';
 import type {
+  DailyAttachRequest,
+  DailyCorrectRequest,
   DailyDateMoveRequest,
   DailyRowEditRequest,
   IntakeRequest,
@@ -96,6 +99,19 @@ export class StockLotRepositoryImpl implements StockLotRepository {
 
   async fill(request: StockFillRequest): Promise<void> {
     await axiosInstance.post('/api/admin/stock/fill', request);
+  }
+
+  async correctRow(request: DailyCorrectRequest): Promise<void> {
+    await axiosInstance.post('/api/admin/stock/daily/correct', request);
+  }
+
+  async attachLots(movementId: number): Promise<CorrectionLot[]> {
+    const response = await axiosInstance.get('/api/admin/stock/daily/attach-lots', { params: { movementId } });
+    return response.data.data;
+  }
+
+  async attachRow(request: DailyAttachRequest): Promise<void> {
+    await axiosInstance.post('/api/admin/stock/daily/attach', request);
   }
 
   async debtPairs(): Promise<SellerDebtPair[]> {

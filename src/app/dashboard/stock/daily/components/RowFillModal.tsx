@@ -52,7 +52,7 @@ export function RowFillModal({ row, onClose, onSaved }: RowFillModalProps) {
         const loaded = await lotUseCase.fillLots(row.movementId);
         setLots(loaded);
         setLotId(loaded.length > 0 ? String(loaded[0].lotId) : '');
-        setQuantity(loaded.length > 0 ? String(Math.min(-row.quantity, loaded[0].quantity)) : '');
+        setQuantity(loaded.length > 0 ? String(Math.min((row.emptyQuantity ?? 0), loaded[0].quantity)) : '');
       } catch (err) {
         setLots([]);
         setError(extractErrorMessage(err, '입고를 불러오지 못했습니다.'));
@@ -65,7 +65,7 @@ export function RowFillModal({ row, onClose, onSaved }: RowFillModalProps) {
   const pickLot = (value: string) => {
     setLotId(value);
     const picked = lots?.find((lot) => String(lot.lotId) === value);
-    if (picked) setQuantity(String(Math.min(-row.quantity, picked.quantity)));
+    if (picked) setQuantity(String(Math.min((row.emptyQuantity ?? 0), picked.quantity)));
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -119,7 +119,7 @@ export function RowFillModal({ row, onClose, onSaved }: RowFillModalProps) {
           <dt className="text-gray-500">상품</dt>
           <dd className="text-gray-900">{row.productName}</dd>
           <dt className="text-gray-500">빈 개수</dt>
-          <dd className="text-gray-900">{-row.quantity}</dd>
+          <dd className="text-gray-900">{(row.emptyQuantity ?? 0)}</dd>
         </dl>
         {lots !== null && lots.length === 0 && !error && (
           <p className="text-sm text-gray-500">{NO_FILL_LOT_MESSAGE}</p>
