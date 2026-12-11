@@ -61,6 +61,10 @@ export interface DailyRowEditRequest {
   receiptId?: number;
   cardId?: number;
   newMovedOn?: string;
+  /** The right count of the row, unsigned (FEATURE_2612_06 D9 · D20); omitted = the count stays. */
+  correctedQuantity?: number;
+  /** The note of that correction (FEATURE_2612_06 D20); read only with `correctedQuantity`. */
+  correctionNote?: string;
 }
 
 /**
@@ -70,6 +74,23 @@ export interface DailyRowEditRequest {
 export interface DailyDateMoveRequest {
   movementId: number;
   newMovedOn: string;
+}
+
+/**
+ * The correction of a row without an amount field (FEATURE_2612_06 D3 · D20): the right count (unsigned), an optional
+ * note and an optional new day (YYYY-MM-DD).
+ */
+export interface DailyCorrectRequest {
+  movementId: number;
+  quantity: number;
+  note?: string;
+  newMovedOn?: string;
+}
+
+/** Ties an older minus adjustment to the lot it fixed (FEATURE_2612_06 D12 · D22). */
+export interface DailyAttachRequest {
+  movementId: number;
+  lotId: number;
 }
 
 /**

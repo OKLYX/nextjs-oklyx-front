@@ -1,5 +1,6 @@
 import type { StockLotRepository } from '@/domain/repositories/StockLotRepository';
 import type {
+  CorrectionLot,
   FillCandidate,
   FillLot,
   IntakeBarcode,
@@ -8,6 +9,8 @@ import type {
   StockDaily,
 } from '@/domain/entities/StockLotEntity';
 import type {
+  DailyAttachRequest,
+  DailyCorrectRequest,
   DailyDateMoveRequest,
   DailyRowEditRequest,
   IntakeRequest,
@@ -72,6 +75,18 @@ export class StockLotUseCase {
 
   fill(request: StockFillRequest): Promise<void> {
     return this.repository.fill(request);
+  }
+
+  correctRow(request: DailyCorrectRequest): Promise<void> {
+    return this.repository.correctRow(request);
+  }
+
+  attachLots(movementId: number): Promise<CorrectionLot[]> {
+    return this.repository.attachLots(movementId);
+  }
+
+  attachRow(request: DailyAttachRequest): Promise<void> {
+    return this.repository.attachRow(request);
   }
 
   debtPairs(): Promise<SellerDebtPair[]> {

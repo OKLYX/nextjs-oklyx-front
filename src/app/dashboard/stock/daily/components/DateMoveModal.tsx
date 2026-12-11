@@ -4,21 +4,33 @@ import { useEffect, useMemo, useState } from 'react';
 import { StockLotUseCase } from '@/application/usecases/StockLotUseCase';
 import { StockLotRepositoryImpl } from '@/infrastructure/repositories/StockLotRepositoryImpl';
 import {
+  ATTACH_LOT_LABEL,
+  CORRECTION_NOTE_LABEL,
+  CORRECT_QUANTITY_LABEL,
+  COUNT_ERROR_MESSAGE,
   FILL_BUTTON_LABEL,
   NO_SOURCE_MESSAGE,
   RECEIPT_SHARE_DATE_MESSAGE,
+  PHOTO_RECEIPT_CORRECTION_MESSAGE,
+  PICK_PLACEHOLDER,
   SOURCE_FIXED_MESSAGE,
+  attachLotText,
+  currentCount,
+  dailyQuantityText,
   formatWonOrUnknown,
   goToIntakeLabel,
   movedMessage,
   unitPriceText,
+  type CorrectionLot,
   type StockDailyRow,
 } from '@/domain/entities/StockLotEntity';
 import { toast } from '@/infrastructure/stores/toastStore';
+import { openFillFlow } from '@/infrastructure/stores/fillFlowStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { Button } from '@/presentation/components/ui/Button';
 import { Modal } from '@/presentation/components/ui/Modal';
 import { DateEditHistory } from './DateEditHistory';
+import { RowDetails } from './RowDetails';
 
 /**
  * The 「날짜 바꾸기」 window of 「일별 입출고 내역」 (FEATURE_2611_21 D9 · D17 · D20 · D21 · D24) — a row without a row
@@ -28,9 +40,12 @@ import { DateEditHistory } from './DateEditHistory';
  *   day; [저장] with the same day closes the window without a request.
  * - An undecided row with a share on a receipt with its photo: the field is off with `RECEIPT_SHARE_DATE_MESSAGE` (D13).
  * - An outgoing row: with a lot → 「○월 ○일 입고로 이동」 (`onGoToIntake`), plus `SOURCE_FIXED_MESSAGE` when that lot has no
- *   value to fix · without a lot → `NO_SOURCE_MESSAGE` (D20), with [입고로 채우기] (`onFill`) next to it when the row is
- *   `fillable` (FEATURE_2611_22 D3 ② · D27).
- * - The row's day corrections below (D24).
+ *   value to fix · without a lot → `NO_SOURCE_MESSAGE` (D20) · [입고로 채우기] (`onFill`) whenever the row is `fillable`,
+ *   with or without a lot (FEATURE_2611_22 D3 ② · D27 · FEATURE_2612_06 D36).
+ * - FEATURE_2612_06 D3 · D12 · D34: 「맞는 개수」 · 「메모」 correct the row (`correctRow`, with the new day when it moved);
+ *   an older adjust − picks 「고친 입고」 instead (`attachRow`), which turns the other fields off. A raised incoming row
+ *   opens the 「채울까요?」 flow.
+ * - The row's corrections and lot pieces (`RowDetails`), then its day corrections below (D24).
  */
 
 const FORM_ID = 'date-move-form';
@@ -52,18 +67,35 @@ interface DateMoveModalProps {
 export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFill }: DateMoveModalProps) {
   const lotUseCase = useMemo(() => new StockLotUseCase(new StockLotRepositoryImpl()), []);
   const [movedOn, setMovedOn] = useState(date);
+  const [count, setCount] = useState('');
+  const [note, setNote] = useState('');
+  const [attachLots, setAttachLots] = useState<CorrectionLot[]>([]);
+  // '' = no lot picked.
+  const [attachLotId, setAttachLotId] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Every opening starts from the screen day. Inline async IIFE defers setState past the sync effect body
-  // (set-state-in-effect lint).
+  // Every opening starts from the screen day and the row's count, and loads the lots an older adjust − may be tied to.
+  // Inline async IIFE defers setState past the sync effect body (set-state-in-effect lint).
   useEffect(() => {
     if (!row) return;
     void (async () => {
       setMovedOn(date);
+      setCount(String(currentCount(row.quantity, row.correctedQuantity)));
+      setNote('');
+      setAttachLots([]);
+      setAttachLotId('');
       setError('');
+      if (row.attachable) {
+        try {
+          setAttachLots(await lotUseCase.attachLots(row.movementId));
+        } catch (e) {
+          setError(extractErrorMessage(e, '입고를 불러오지 못했습니다.'));
+          setAttachLots([]);
+        }
+      }
     })();
-  }, [row, date]);
+  }, [row, date, lotUseCase]);
 
   if (!row) return null;
 
@@ -71,18 +103,43 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
     row.undecidedLeft !== null && row.shares.some((share) => share.receiptKind === 'RECEIPT');
   const sourceMovementId = row.sourceMovementId;
   const sourceMovedOn = row.sourceMovedOn;
+  const startCount = currentCount(row.quantity, row.correctedQuantity);
+  const attaching = attachLotId !== '';
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (movedOn === date) {
+    setError('');
+    if (!attaching && row.correctable && !/^\d+$/.test(count.trim())) {
+      setError(COUNT_ERROR_MESSAGE);
+      return;
+    }
+    const countChanged = !attaching && Number(count) !== startCount;
+    const dateChanged = movedOn !== date;
+    if (!attaching && !countChanged && !dateChanged) {
       onClose();
       return;
     }
-    setError('');
     setIsSubmitting(true);
     try {
-      await lotUseCase.moveDate({ movementId: row.movementId, newMovedOn: movedOn });
-      toast.success(movedMessage(movedOn));
+      if (attaching) {
+        await lotUseCase.attachRow({ movementId: row.movementId, lotId: Number(attachLotId) });
+        toast.success('저장했습니다.');
+      } else if (countChanged) {
+        await lotUseCase.correctRow({
+          movementId: row.movementId,
+          quantity: Number(count),
+          ...(note.trim() !== '' ? { note: note.trim() } : {}),
+          ...(dateChanged ? { newMovedOn: movedOn } : {}),
+        });
+        toast.success(dateChanged ? movedMessage(movedOn) : '저장했습니다.');
+        // FEATURE_2612_06 D11 · D34: a raised incoming row may fill outbound rows without a lot.
+        if (row.quantity > 0 && row.movementType !== 'RETURN_IN' && Number(count) > startCount) {
+          openFillFlow([row.movementId]);
+        }
+      } else {
+        await lotUseCase.moveDate({ movementId: row.movementId, newMovedOn: movedOn });
+        toast.success(movedMessage(movedOn));
+      }
       await onSaved();
     } catch (err) {
       setError(extractErrorMessage(err, '저장하지 못했습니다.'));
@@ -98,7 +155,12 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
       title="날짜 바꾸기"
       disableClose={isSubmitting}
       // The day lives in component state — tell the modal directly.
-      isDirty={movedOn !== date}
+      isDirty={
+        movedOn !== date ||
+        count !== String(currentCount(row.quantity, row.correctedQuantity)) ||
+        note !== '' ||
+        attachLotId !== ''
+      }
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
@@ -127,7 +189,7 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
           <dt className="text-gray-500">상품</dt>
           <dd className="text-gray-900">{row.productName}</dd>
           <dt className="text-gray-500">수량</dt>
-          <dd className="text-gray-900">{row.quantity}</dd>
+          <dd className="text-gray-900">{dailyQuantityText(row)}</dd>
           <dt className="text-gray-500">단가</dt>
           <dd className="text-gray-900">{unitPriceText(row.unitPrices)}</dd>
           <dt className="text-gray-500">금액</dt>
@@ -142,15 +204,59 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
             onChange={(e) => {
               if (e.target.value) setMovedOn(e.target.value);
             }}
-            disabled={isSubmitting || locked}
+            disabled={isSubmitting || locked || attaching}
             className="px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
           {locked && <p className="text-xs text-gray-500 mt-1">{RECEIPT_SHARE_DATE_MESSAGE}</p>}
         </div>
 
+        <div>
+          <label className={LABEL_CLASS}>{CORRECT_QUANTITY_LABEL}</label>
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={count}
+            onChange={(e) => setCount(e.target.value)}
+            disabled={isSubmitting || !row.correctable || attaching}
+            className="w-24 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+          {!row.correctable && <p className="text-xs text-gray-500">{PHOTO_RECEIPT_CORRECTION_MESSAGE}</p>}
+        </div>
+        <div>
+          <label className={LABEL_CLASS}>{CORRECTION_NOTE_LABEL}</label>
+          <input
+            type="text"
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={isSubmitting || !row.correctable || attaching}
+            className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+
+        {row.attachable && (
+          <div>
+            <label className={LABEL_CLASS}>{ATTACH_LOT_LABEL}</label>
+            <select
+              value={attachLotId}
+              onChange={(e) => setAttachLotId(e.target.value)}
+              disabled={isSubmitting}
+              className="px-2 py-1 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="">{PICK_PLACEHOLDER}</option>
+              {attachLots.map((lot) => (
+                <option key={lot.lotId} value={lot.lotId}>
+                  {attachLotText(lot)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {row.quantity < 0 && (
           <div className="space-y-1">
-            {sourceMovementId !== null && sourceMovedOn !== null ? (
+            {sourceMovementId !== null && sourceMovedOn !== null && (
               <>
                 <Button
                   size="sm"
@@ -164,19 +270,19 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
                   <p className="text-xs text-gray-500">{SOURCE_FIXED_MESSAGE}</p>
                 )}
               </>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs text-gray-500">{NO_SOURCE_MESSAGE}</p>
-                {row.fillable && (
-                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={() => onFill(row)}>
-                    {FILL_BUTTON_LABEL}
-                  </Button>
-                )}
-              </div>
             )}
+            <div className="flex flex-wrap items-center gap-2">
+              {sourceMovementId === null && <p className="text-xs text-gray-500">{NO_SOURCE_MESSAGE}</p>}
+              {row.fillable && (
+                <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={() => onFill(row)}>
+                  {FILL_BUTTON_LABEL}
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
+        <RowDetails row={row} />
         <DateEditHistory edits={row.dateEdits} />
       </form>
     </Modal>

@@ -23,6 +23,7 @@ export type StockReason =
   | 'SUPPLIER_RETURN'
   | 'EXCHANGE_SHIP'
   | 'COUNT_DIFF'
+  | 'CORRECTION'
   | 'ETC';
 
 export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementType, string> = {
@@ -45,6 +46,7 @@ export const STOCK_REASON_LABELS: Record<StockReason, string> = {
   SUPPLIER_RETURN: '매입처 반품',
   EXCHANGE_SHIP: '교환 발송',
   COUNT_DIFF: '실사 차이',
+  CORRECTION: '정정',
   ETC: '기타',
 };
 
@@ -86,6 +88,19 @@ export function unexpandedReasonLabel(reason: string): string {
   return UNEXPANDED_REASON_LABELS[reason] ?? reason;
 }
 
+export const OWN_STOCK_LABEL = '내 재고';
+export const SHARE_LABEL = '빌림·빌려줌';
+export const CONTENT_LABEL = '내용';
+
+/** One ledger row inside a merged history row (FEATURE_2612_06 D49). */
+export interface StockMergedRow {
+  movementId: number;
+  movedOn: string;
+  movementType: StockMovementType;
+  reason: StockReason | null;
+  quantity: number;
+}
+
 /**
  * One ledger row. quantity keeps the stored sign — the screen never rebuilds the sign (D6).
  * A null seller is 「판매자 미정」 (FEATURE_2610_19 D105 · D124). `notices` = the outbound confirm's borrowed-goods
@@ -110,6 +125,19 @@ export interface StockMovement {
   movedOn: string;
   createdBy: string | null;
   notices?: string[];
+  /** In a history filtered by a seller: how much that seller's stock moved, corrections included (FEATURE_2612_06 D45); null elsewhere. */
+  ownQuantity?: number | null;
+  /** In a history filtered by a seller: what an order outbound row borrowed or lent, built by the server (FEATURE_2612_06 D45 · D46); null elsewhere. */
+  shareNote?: string | null;
+  /** In a history filtered by a seller: the order number and the order's whole count, built by the server (FEATURE_2612_06 D45); null elsewhere. */
+  orderNote?: string | null;
+  /** The ledger rows this history row merged — itself and its corrections, each on its own day; empty without corrections (FEATURE_2612_06 D49). */
+  mergedRows?: StockMergedRow[];
+}
+
+/** The number a history row shows — the seller's own part in a seller-filtered history (FEATURE_2612_06 D45). */
+export function shownQuantity(movement: StockMovement): number {
+  return movement.ownQuantity ?? movement.quantity;
 }
 
 /**

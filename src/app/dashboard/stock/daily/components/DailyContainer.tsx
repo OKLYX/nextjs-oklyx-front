@@ -10,18 +10,22 @@ import { StockLotRepositoryImpl } from '@/infrastructure/repositories/StockLotRe
 import { SellerUseCase } from '@/application/usecases/SellerUseCase';
 import { SellerRepositoryImpl } from '@/infrastructure/repositories/SellerRepositoryImpl';
 import type { Seller } from '@/domain/entities/SellerEntity';
-import { STOCK_MOVEMENT_TYPE_LABELS, STOCK_REASON_LABELS } from '@/domain/entities/StockEntity';
 import {
+  COLLAPSE_LABEL,
   DAILY_CHIPS,
   DATE_EDITED_LABEL,
   NO_MATCH_MESSAGE,
+  EXPAND_LABEL,
   OTHER_STOCK_COLUMN_LABEL,
   PRICE_FROM_BASE_LABEL,
   RECEIPT_PENDING_BOX_LABEL,
   UNDECIDED_BOX_LABEL,
   filledLaterLabel,
   UNDECIDED_SELLER_LABEL,
+  dailyQuantityText,
   formatWonOrUnknown,
+  hasRowDetails,
+  movementKindLabel,
   rowEditTarget,
   rowPriceTarget,
   shareEditTarget,
@@ -41,6 +45,7 @@ import { PurchasePriceModal } from './PurchasePriceModal';
 import { RowEditModal } from './RowEditModal';
 import { DateMoveModal } from './DateMoveModal';
 import { RowFillModal } from './RowFillModal';
+import { RowDetails } from './RowDetails';
 import { StockProductThumb } from '@/app/dashboard/stock/components/StockProductThumb';
 
 /**
@@ -93,9 +98,7 @@ const shiftDay = (day: string, delta: number) => {
 };
 
 function kindLabel(row: StockDailyRow): string {
-  const type = STOCK_MOVEMENT_TYPE_LABELS[row.movementType] ?? row.movementType;
-  const reason = row.reason ? STOCK_REASON_LABELS[row.reason] ?? row.reason : '';
-  return reason ? `${type} · ${reason}` : type;
+  return movementKindLabel(row.movementType, row.reason);
 }
 
 function sellerCell(row: StockDailyRow): string {
@@ -124,6 +127,10 @@ export function DailyContainer() {
   const [undecidedBox, setUndecidedBox] = useState(false);
   const [receiptBox, setReceiptBox] = useState(false);
   const [editTarget, setEditTarget] = useState<RowEditTarget | null>(null);
+  // FEATURE_2612_06: the row behind `editTarget` (its corrections and lot pieces); null for a share.
+  const [editRow, setEditRow] = useState<StockDailyRow | null>(null);
+  // FEATURE_2612_06 D2: the rows opened with 「펼치기」; every load closes them.
+  const [openRows, setOpenRows] = useState<Set<number>>(new Set());
   const [dateTarget, setDateTarget] = useState<StockDailyRow | null>(null);
   const [fillTarget, setFillTarget] = useState<StockDailyRow | null>(null);
   const [highlightId, setHighlightId] = useState<number | null>(null);
@@ -138,6 +145,7 @@ export function DailyContainer() {
       try {
         const loaded = await lotUseCase.daily(day);
         setDaily(loaded);
+        setOpenRows(new Set());
         // FEATURE_2611_21 D19: the lot 「입고로 이동」 arrived at opens its popup, or is highlighted without one.
         const focusId = focusRef.current;
         focusRef.current = null;
@@ -145,6 +153,7 @@ export function DailyContainer() {
         if (arrived) {
           const target = rowEditTarget(arrived);
           if (target) {
+            setEditRow(arrived);
             setEditTarget(target);
           } else {
             setHighlightId(arrived.movementId);
@@ -202,6 +211,14 @@ export function DailyContainer() {
       }),
     [daily, checked]
   );
+
+  const toggleOpen = (movementId: number) =>
+    setOpenRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(movementId)) next.delete(movementId);
+      else next.add(movementId);
+      return next;
+    });
 
   const toggle = (key: string) =>
     setChecked((prev) => {
@@ -395,7 +412,14 @@ export function DailyContainer() {
               return (
                 <Fragment key={row.movementId}>
                   <tr
-                    onClick={() => (target ? setEditTarget(target) : setDateTarget(row))}
+                    onClick={() => {
+                      if (target) {
+                        setEditRow(row);
+                        setEditTarget(target);
+                      } else {
+                        setDateTarget(row);
+                      }
+                    }}
                     className={
                       highlighted ? 'cursor-pointer bg-amber-50 hover:bg-blue-50' : 'cursor-pointer hover:bg-blue-50'
                     }
@@ -432,7 +456,21 @@ export function DailyContainer() {
                         <NameText kind="product" name={row.productName} inTable />
                       </div>
                     </td>
-                    <td className="px-4 py-2 text-right text-gray-900">{row.quantity}</td>
+                    <td className="px-4 py-2 text-right text-gray-900">
+                      {dailyQuantityText(row)}
+                      {hasRowDetails(row) && (
+                        <button
+                          type="button"
+                          className="ml-2 text-xs text-blue-600"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleOpen(row.movementId);
+                          }}
+                        >
+                          {openRows.has(row.movementId) ? COLLAPSE_LABEL : EXPAND_LABEL}
+                        </button>
+                      )}
+                    </td>
                     <td className="px-4 py-2 text-gray-700">{sellerCell(row)}</td>
                     <td className="px-4 py-2 text-gray-700">{row.orderNumber ?? '-'}</td>
                     <td className="px-4 py-2 text-amber-800">{row.tags.join(' · ')}</td>
@@ -455,10 +493,20 @@ export function DailyContainer() {
                       )}
                     </td>
                   </tr>
+                  {openRows.has(row.movementId) && (
+                    <tr>
+                      <td colSpan={9} className="px-4 py-2 bg-gray-50">
+                        <RowDetails row={row} />
+                      </td>
+                    </tr>
+                  )}
                   {shares.map((share) => (
                     <tr
                       key={shareKey(share.recordId)}
-                      onClick={() => setEditTarget(shareEditTarget(row, share))}
+                      onClick={() => {
+                        setEditRow(null);
+                        setEditTarget(shareEditTarget(row, share));
+                      }}
                       className={
                         highlighted
                           ? 'bg-amber-50 cursor-pointer hover:bg-blue-50'
@@ -516,6 +564,7 @@ export function DailyContainer() {
 
       <RowEditModal
         target={editTarget}
+        row={editRow}
         date={date}
         sellers={sellers}
         onClose={() => setEditTarget(null)}
