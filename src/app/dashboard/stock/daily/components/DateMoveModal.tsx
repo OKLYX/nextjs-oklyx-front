@@ -6,17 +6,21 @@ import { StockLotRepositoryImpl } from '@/infrastructure/repositories/StockLotRe
 import {
   ATTACH_LOT_LABEL,
   CORRECTION_NOTE_LABEL,
-  CORRECT_QUANTITY_LABEL,
   COUNT_ERROR_MESSAGE,
+  COUNT_LABEL,
+  FIELD_CANCEL_LABEL,
+  FIELD_EDIT_LABEL,
   FILL_BUTTON_LABEL,
+  MEMO_NEEDS_COUNT_MESSAGE,
   NO_SOURCE_MESSAGE,
   RECEIPT_SHARE_DATE_MESSAGE,
   PHOTO_RECEIPT_CORRECTION_MESSAGE,
   PICK_PLACEHOLDER,
   SOURCE_FIXED_MESSAGE,
   attachLotText,
+  correctedCountText,
   currentCount,
-  dailyQuantityText,
+  editCountText,
   formatWonOrUnknown,
   goToIntakeLabel,
   movedMessage,
@@ -36,15 +40,18 @@ import { RowDetails } from './RowDetails';
  * The 「날짜 바꾸기」 window of 「일별 입출고 내역」 (FEATURE_2611_21 D9 · D17 · D20 · D21 · D24) — a row without a row
  * popup (order outbound · return · disposal · adjust − · undecided intake).
  *
- * - Read only: 「주문번호」 (order outbound) · 「상품」 · 「수량」 · 「단가」 · 「금액」. 「새 날짜」 starts at the screen
- *   day; [저장] with the same day closes the window without a request.
+ * - Read only: 「주문번호」 (order outbound) · 「상품」 · 「단가」 · 「금액」; 「개수」 shows the count as text with [수정]
+ *   (FEATURE_2612_08 D8 · D10). 「새 날짜」 starts at the screen day; [저장] with the same day closes the window without
+ *   a request.
  * - An undecided row with a share on a receipt with its photo: the field is off with `RECEIPT_SHARE_DATE_MESSAGE` (D13).
  * - An outgoing row: with a lot → 「○월 ○일 입고로 이동」 (`onGoToIntake`), plus `SOURCE_FIXED_MESSAGE` when that lot has no
  *   value to fix · without a lot → `NO_SOURCE_MESSAGE` (D20) · [입고로 채우기] (`onFill`) whenever the row is `fillable`,
  *   with or without a lot (FEATURE_2611_22 D3 ② · D27 · FEATURE_2612_06 D36).
- * - FEATURE_2612_06 D3 · D12 · D34: 「맞는 개수」 · 「메모」 correct the row (`correctRow`, with the new day when it moved);
- *   an older adjust − picks 「고친 입고」 instead (`attachRow`), which turns the other fields off. A raised incoming row
- *   opens the 「채울까요?」 flow.
+ * - FEATURE_2612_06 D3 · D12 · D34: [수정] on 「개수」 opens the count field with [취소] and 「메모」 under it
+ *   (FEATURE_2612_08 D10); a changed count corrects the row (`correctRow`, with the new day when it moved) and a 「메모」
+ *   with the count kept is refused with `MEMO_NEEDS_COUNT_MESSAGE` (FEATURE_2612_08 D7 · D13). An older adjust − picks
+ *   「고친 입고」 instead (`attachRow`), which closes the count field, drops what was typed and turns the other fields
+ *   off (FEATURE_2612_08 D11). A raised incoming row opens the 「채울까요?」 flow.
  * - The row's corrections and lot pieces (`RowDetails`), then its day corrections below (D24).
  */
 
@@ -72,6 +79,7 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
   const [attachLots, setAttachLots] = useState<CorrectionLot[]>([]);
   // '' = no lot picked.
   const [attachLotId, setAttachLotId] = useState('');
+  const [countOpen, setCountOpen] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -85,6 +93,7 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
       setNote('');
       setAttachLots([]);
       setAttachLotId('');
+      setCountOpen(false);
       setError('');
       if (row.attachable) {
         try {
@@ -105,16 +114,40 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
   const sourceMovedOn = row.sourceMovedOn;
   const startCount = currentCount(row.quantity, row.correctedQuantity);
   const attaching = attachLotId !== '';
+  const correctedNote = correctedCountText(row);
+
+  const openCountField = () => {
+    setCountOpen(true);
+  };
+
+  const cancelCountField = () => {
+    setCountOpen(false);
+    setCount(String(startCount));
+    setNote('');
+  };
+
+  const pickAttachLot = (value: string) => {
+    setAttachLotId(value);
+    if (value !== '') {
+      setCountOpen(false);
+      setCount(String(startCount));
+      setNote('');
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    if (!attaching && row.correctable && !/^\d+$/.test(count.trim())) {
+    if (countOpen && !/^\d+$/.test(count.trim())) {
       setError(COUNT_ERROR_MESSAGE);
       return;
     }
     const countChanged = !attaching && Number(count) !== startCount;
     const dateChanged = movedOn !== date;
+    if (note.trim() !== '' && !countChanged) {
+      setError(MEMO_NEEDS_COUNT_MESSAGE);
+      return;
+    }
     if (!attaching && !countChanged && !dateChanged) {
       onClose();
       return;
@@ -188,8 +221,55 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
           )}
           <dt className="text-gray-500">상품</dt>
           <dd className="text-gray-900">{row.productName}</dd>
-          <dt className="text-gray-500">수량</dt>
-          <dd className="text-gray-900">{dailyQuantityText(row)}</dd>
+          <dt className="text-gray-500">{COUNT_LABEL}</dt>
+          <dd className="text-gray-900">
+            <div className="flex flex-wrap items-center gap-2">
+              {!countOpen ? (
+                <>
+                  <span className="text-base font-semibold text-gray-900">
+                    {editCountText(row.quantity, row.correctedQuantity)}
+                  </span>
+                  {row.correctable && (
+                    <Button size="sm" variant="secondary" disabled={isSubmitting || attaching} onClick={openCountField}>
+                      {FIELD_EDIT_LABEL}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={count}
+                    onChange={(e) => setCount(e.target.value)}
+                    disabled={isSubmitting}
+                    className="w-24 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  />
+                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={cancelCountField}>
+                    {FIELD_CANCEL_LABEL}
+                  </Button>
+                </>
+              )}
+            </div>
+            {correctedNote !== null && <p className="text-xs text-gray-500">{correctedNote}</p>}
+            {!row.correctable && <p className="text-xs text-gray-500">{PHOTO_RECEIPT_CORRECTION_MESSAGE}</p>}
+          </dd>
+          {countOpen && (
+            <>
+              <dt className="text-gray-500">{CORRECTION_NOTE_LABEL}</dt>
+              <dd>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  disabled={isSubmitting}
+                  className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </dd>
+            </>
+          )}
           <dt className="text-gray-500">단가</dt>
           <dd className="text-gray-900">{unitPriceText(row.unitPrices)}</dd>
           <dt className="text-gray-500">금액</dt>
@@ -210,37 +290,12 @@ export function DateMoveModal({ row, date, onClose, onSaved, onGoToIntake, onFil
           {locked && <p className="text-xs text-gray-500 mt-1">{RECEIPT_SHARE_DATE_MESSAGE}</p>}
         </div>
 
-        <div>
-          <label className={LABEL_CLASS}>{CORRECT_QUANTITY_LABEL}</label>
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={count}
-            onChange={(e) => setCount(e.target.value)}
-            disabled={isSubmitting || !row.correctable || attaching}
-            className="w-24 px-2 py-1 border border-gray-300 rounded text-sm text-right focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-          {!row.correctable && <p className="text-xs text-gray-500">{PHOTO_RECEIPT_CORRECTION_MESSAGE}</p>}
-        </div>
-        <div>
-          <label className={LABEL_CLASS}>{CORRECTION_NOTE_LABEL}</label>
-          <input
-            type="text"
-            maxLength={500}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            disabled={isSubmitting || !row.correctable || attaching}
-            className="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
-
         {row.attachable && (
           <div>
             <label className={LABEL_CLASS}>{ATTACH_LOT_LABEL}</label>
             <select
               value={attachLotId}
-              onChange={(e) => setAttachLotId(e.target.value)}
+              onChange={(e) => pickAttachLot(e.target.value)}
               disabled={isSubmitting}
               className="px-2 py-1 border border-gray-300 rounded text-sm bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
