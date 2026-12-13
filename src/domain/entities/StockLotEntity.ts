@@ -127,7 +127,6 @@ export interface CorrectionLot {
 }
 
 /** The fixed texts of the correction (FEATURE_2612_06 §3-6). */
-export const CORRECT_QUANTITY_LABEL = '맞는 개수';
 export const CORRECTION_NOTE_LABEL = '메모';
 export const ATTACH_LOT_LABEL = '고친 입고';
 export const CORRECTIONS_TITLE = '정정 내역';
@@ -136,8 +135,15 @@ export const EXPAND_LABEL = '펼치기';
 export const COLLAPSE_LABEL = '접기';
 export const PHOTO_RECEIPT_CORRECTION_MESSAGE = '사진 영수증으로 들어온 입고는 정정할 수 없습니다.';
 export const PICK_PLACEHOLDER = '고르세요';
-export const COUNT_ERROR_MESSAGE = '맞는 개수는 0 이상이어야 합니다.';
+export const COUNT_ERROR_MESSAGE = '개수는 0 이상이어야 합니다.';
 export const LOT_USES_TITLE = '이 입고에서 나간 것';
+
+/** The fixed texts of the 「개수」 and 「금액」 lines of the row windows (FEATURE_2612_08 D2 · D7). */
+export const COUNT_LABEL = '개수';
+export const AMOUNT_LABEL = '금액';
+export const FIELD_EDIT_LABEL = '수정';
+export const FIELD_CANCEL_LABEL = '취소';
+export const MEMO_NEEDS_COUNT_MESSAGE = '개수를 바꿔야 메모가 남습니다.';
 
 /** 「12/1」 of a YYYY-MM-DD day — month and date without a leading zero. */
 const shortDay = (day: string) => {
@@ -179,9 +185,19 @@ export function dailyQuantityText(row: StockDailyRow): string {
   return row.correctedQuantity === null ? String(row.quantity) : `${row.quantity} → ${row.correctedQuantity}`;
 }
 
-/** The count the 「맞는 개수」 field starts with — the merged count, unsigned (FEATURE_2612_06 D9). */
+/** The count a row window shows and its 「개수」 field starts with — the merged count, unsigned (FEATURE_2612_06 D9 · FEATURE_2612_08 D2). */
 export function currentCount(quantity: number, correctedQuantity: number | null): number {
   return Math.abs(correctedQuantity ?? quantity);
+}
+
+/** The big count of a row window: 「4개」 (FEATURE_2612_08 D2 · D10). */
+export function editCountText(quantity: number, correctedQuantity: number | null): string {
+  return `${currentCount(quantity, correctedQuantity)}개`;
+}
+
+/** The small grey line under the count of a corrected row: 「19 → 4개」; null without corrections (FEATURE_2612_08 D2). */
+export function correctedCountText(row: StockDailyRow): string | null {
+  return row.correctedQuantity === null ? null : `${dailyQuantityText(row)}개`;
 }
 
 /** 「입고별 내역」: 「12/1 입고 3개 · 새 입고 2개」 (FEATURE_2612_06 D30 · D37). */
@@ -439,8 +455,10 @@ export interface RowEditTarget {
   quantity: number;
   sellerId: number;
   sellerName: string;
-  /** 「지금 금액」; null = 「미기입」. */
+  /** The current total; null = 「미기입」. */
   amount: number | null;
+  /** The unit prices behind `amount`; null = 「미기입」 (FEATURE_2612_08 D2 · D6). */
+  unitPrices: UnitCount[] | null;
   sellerEditable: boolean;
   price: 'PURCHASE' | 'OPENING' | null;
   receipt: 'PICK' | 'LATER_PHOTO' | 'FIXED' | null;
@@ -473,6 +491,7 @@ export function rowEditTarget(row: StockDailyRow): RowEditTarget | null {
     sellerId: row.sellerId,
     sellerName: row.sellerName,
     amount: row.amount,
+    unitPrices: row.unitPrices,
     sellerEditable: row.sellerChangeable,
     price,
     receipt: row.recordId !== null && row.receiptKind !== null ? RECEIPT_FIELD[row.receiptKind] : null,
@@ -494,6 +513,7 @@ export function shareEditTarget(row: StockDailyRow, share: StockDailyShare): Row
     sellerId: share.sellerId,
     sellerName: share.sellerName,
     amount: share.amount,
+    unitPrices: share.unitPrice === null ? null : [{ unitPrice: share.unitPrice, quantity: share.quantity }],
     sellerEditable: share.sellerChangeable,
     price: 'PURCHASE',
     receipt: RECEIPT_FIELD[share.receiptKind],
@@ -656,6 +676,22 @@ export const UNDECIDED_SELLER_LABEL = '판매자 미정';
 /** ₩ amount with thousands separators, or 「미기입」 for null (D137 · D123). */
 export function formatWonOrUnknown(amount: number | null): string {
   return amount === null ? '미기입' : `₩${Math.round(amount).toLocaleString('ko-KR')}`;
+}
+
+/** The one unit price of a row window, or null (「미기입」) — the rows it opens carry one price (FEATURE_2612_08 D2 · D6). */
+export function singleUnitPrice(unitPrices: UnitCount[] | null): number | null {
+  return unitPrices !== null && unitPrices.length === 1 ? unitPrices[0].unitPrice : null;
+}
+
+/** The amount line of the row window: 「총액 ₩57,000 (단가 ₩3,000)」 (FEATURE_2612_08 D2). */
+export function amountLineText(amount: number | null, unitPrices: UnitCount[] | null): string {
+  return `총액 ${formatWonOrUnknown(amount)} (단가 ${formatWonOrUnknown(singleUnitPrice(unitPrices))})`;
+}
+
+/** What the amount field holds when it opens on that basis — the current value, empty for 「미기입」 (FEATURE_2612_08 D6). */
+export function amountStartText(target: RowEditTarget, mode: 'TOTAL' | 'UNIT'): string {
+  const value = mode === 'TOTAL' ? target.amount : singleUnitPrice(target.unitPrices);
+  return value === null ? '' : String(value);
 }
 
 /** One line of the 「재고 조회」 amount box (FEATURE_2611_02 D26 · D34). */
