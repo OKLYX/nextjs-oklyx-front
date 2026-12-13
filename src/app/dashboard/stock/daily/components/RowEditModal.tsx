@@ -17,18 +17,25 @@ import {
   COUNT_LABEL,
   FIELD_CANCEL_LABEL,
   FIELD_EDIT_LABEL,
+  KEEP_BASIS_MESSAGE,
   MEMO_NEEDS_COUNT_MESSAGE,
   PHOTO_RECEIPT_CORRECTION_MESSAGE,
   RECEIPT_ROW_DATE_MESSAGE,
   amountLineText,
   amountStartText,
+  changedAmount,
   correctedCountText,
   currentCount,
   dayReceiptChoices,
   editCountText,
+  keepBasisText,
+  keepChoiceNeeded,
   movedMessage,
   receiptChoiceLabel,
   sellerSwitchMessage,
+  singleUnitPrice,
+  startAmountMode,
+  type AmountBasis,
   type RowEditTarget,
   type StockDailyRow,
 } from '@/domain/entities/StockLotEntity';
@@ -46,12 +53,13 @@ import { RowDetails } from './RowDetails';
  * The row popup of 「일별 입출고 내역」 (FEATURE_2611_17 D5 · D6 · D17 ~ D23) — one row or share, one save.
  *
  * - 「판매자」: a select when the target is seller-changeable, otherwise the seller's name as text.
- * - 「개수」 and 「금액」 lines under the product name (FEATURE_2612_08 D1 · D2 · D4): each shows its value as text with
- *   [수정] where a field was before — the count of a correctable row, the amount when `target.price` is not null;
- *   [수정] turns the line into its field with [취소], which drops what was typed.
- * - Price (FEATURE_2612_08 D3 · D5 · D6): [수정] fills the field with the current total (「단가」 = the current unit
- *   price) and an unchanged number is not sent; a 「미기입」 amount starts open and empty without [수정];
- *   「상품 기준가에 반영」 shows for a purchase only while the field is open (FEATURE_2611_17 D18 · FEATURE_2611_22 D38).
+ * - 「개수」 and 「금액」 lines under the product name (FEATURE_2612_09 D1 · D2 · D3): both show their value as text, and
+ *   one [수정] — on the count line of a correctable row, otherwise on the amount line — opens every field the row has
+ *   (count · 「메모」 · amount); one [취소] in its place puts them all back.
+ * - Price (FEATURE_2612_09 D4 · D7 · D13 · D24): the field opens on the row's basis (startAmountMode) with its current
+ *   value, empty for 「미기입」; an unchanged number is not sent, except that a changed count keeps the basis value — a
+ *   UNIT row sends its unit price and a row without a basis asks 「지킬 값」 first (keepChoiceNeeded);
+ *   「상품 기준가에 반영」 shows for a purchase only while the fields are open (FEATURE_2611_17 D18 · FEATURE_2611_22 D38).
  * - Receipt (`target.receipt`): PICK = 「영수증 없음」 · a receipt of that day (`dayReceiptChoices`, D23) · a new photo
  *   with its card · LATER_PHOTO = a photo for the 「영수증 나중에」 receipt, no card (D19) · FIXED = the receipt as
  *   text · null = no receipt field (D20).
@@ -107,20 +115,20 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
   const [pendingReceipt, setPendingReceipt] = useState<ReceiptSummary | null>(null);
   const [count, setCount] = useState('');
   const [note, setNote] = useState('');
-  const [countOpen, setCountOpen] = useState(false);
-  const [priceOpen, setPriceOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [keepBasis, setKeepBasis] = useState<AmountBasis | null>(null);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Every opening starts from the target (its seller · the screen day · closed count and amount lines — an open empty
-  // amount field for a 「미기입」 amount · total · base price on · no receipt) and reloads
+  // Every opening starts from the target (its seller · the screen day · closed fields · the row's amount basis · base
+  // price on · no 「지킬 값」 pick · no receipt) and reloads
   // the cards and that day's receipts. Inline async IIFE defers setState past the sync effect body (set-state-in-effect lint).
   useEffect(() => {
     if (!target) return;
     void (async () => {
       setSellerId(target.sellerId);
       setMovedOn(date);
-      setAmountMode('TOTAL');
+      setAmountMode(startAmountMode(target));
       setAmount('');
       setReflectToBasePrice(true);
       setReceiptChoice(NO_RECEIPT);
@@ -129,8 +137,8 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
       setPendingReceipt(null);
       setCount(String(currentCount(target.quantity, target.correctedQuantity)));
       setNote('');
-      setCountOpen(false);
-      setPriceOpen(target.price !== null && target.amount === null);
+      setEditOpen(false);
+      setKeepBasis(null);
       setError('');
       const [loadedCards, loadedReceipts] = await Promise.all([
         cardUseCase.getVisible().catch(() => [] as SellerCard[]),
@@ -154,30 +162,25 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
   const sellerCards = cards.filter((card) => card.sellerId === sellerId);
   const fixedReceipt = receipts.find((r) => r.id === target.receiptId);
   const startCount = currentCount(target.quantity, target.correctedQuantity);
+  const countEditable = target.movementId !== null && target.correctable;
   const correctedNote = row === null ? null : correctedCountText(row);
 
-  const openCountField = () => {
-    setCountOpen(true);
+  const openEdit = () => {
+    const mode = startAmountMode(target);
+    setEditOpen(true);
+    setAmountMode(mode);
+    setAmount(amountStartText(target, mode));
+    setReflectToBasePrice(true);
   };
 
-  const cancelCountField = () => {
-    setCountOpen(false);
+  const cancelEdit = () => {
+    setEditOpen(false);
     setCount(String(startCount));
     setNote('');
-  };
-
-  const openPriceField = () => {
-    setPriceOpen(true);
-    setAmountMode('TOTAL');
-    setAmount(amountStartText(target, 'TOTAL'));
-    setReflectToBasePrice(true);
-  };
-
-  const cancelPriceField = () => {
-    setPriceOpen(false);
-    setAmountMode('TOTAL');
+    setAmountMode(startAmountMode(target));
     setAmount('');
     setReflectToBasePrice(true);
+    setKeepBasis(null);
   };
 
   const changeAmountMode = (mode: 'TOTAL' | 'UNIT') => {
@@ -216,12 +219,12 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    const typed = priceOpen ? amount.trim() : '';
+    const typed = editOpen ? amount.trim() : '';
     if (typed !== '' && (!Number.isFinite(Number(typed)) || Number(typed) < 0)) {
       setError('금액은 0 이상 숫자만 입력할 수 있습니다.');
       return;
     }
-    if (countOpen && !/^\d+$/.test(count.trim())) {
+    if (editOpen && !/^\d+$/.test(count.trim())) {
       setError(COUNT_ERROR_MESSAGE);
       return;
     }
@@ -230,6 +233,12 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
       setError(MEMO_NEEDS_COUNT_MESSAGE);
       return;
     }
+    const keepAsked = editOpen && keepChoiceNeeded(target, count, amount, amountMode);
+    if (keepAsked && keepBasis === null) {
+      setError(KEEP_BASIS_MESSAGE);
+      return;
+    }
+    const keep = keepAsked ? keepBasis : null;
     if (isNewReceipt && photo === null) {
       setError('영수증 사진을 고르세요.');
       return;
@@ -242,9 +251,14 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
     const sellerChanged = target.sellerEditable && sellerId !== target.sellerId;
     const receiptPicked = target.receipt === 'PICK' && pickedReceipt !== null;
     const dateChanged = target.dateField === 'EDIT' && movedOn !== date;
-    const startAmount = amountStartText(target, amountMode);
-    const value =
-      typed === '' || (startAmount !== '' && Number(typed) === Number(startAmount)) ? undefined : Number(typed);
+    const value = changedAmount(target, amountMode, typed);
+    const keptUnit = singleUnitPrice(target.unitPrices);
+    const sendKeptUnit =
+      target.price !== null &&
+      value === undefined &&
+      countChanged &&
+      keptUnit !== null &&
+      (target.amountBasis === 'UNIT' || keep === 'UNIT');
     if (!sellerChanged && value === undefined && sendPhoto === null && !receiptPicked && !dateChanged && !countChanged) {
       setError('바꿀 내용이 없습니다.');
       return;
@@ -253,15 +267,17 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
       ...(target.movementId !== null ? { movementId: target.movementId } : {}),
       ...(target.movementId === null && target.shareRecordId !== null ? { shareRecordId: target.shareRecordId } : {}),
       ...(sellerChanged ? { sellerId } : {}),
-      // Only the chosen basis travels; a closed, blank or unchanged field = no key (the price stays, FEATURE_2612_08 D6).
+      // A changed number travels on the chosen basis; a kept one travels only with a changed count (FEATURE_2612_09 R7).
       ...(target.price !== null && value !== undefined && amountMode === 'TOTAL' ? { totalAmount: value } : {}),
       ...(target.price !== null && value !== undefined && amountMode === 'UNIT' ? { unitPrice: value } : {}),
+      ...(sendKeptUnit && keptUnit !== null ? { unitPrice: keptUnit } : {}),
       ...(target.price === 'PURCHASE' ? { reflectToBasePrice } : {}),
       ...(receiptPicked && pickedReceipt ? { receiptId: pickedReceipt.id } : {}),
       ...(isNewReceipt && cardChoice !== UNKNOWN_CARD ? { cardId: Number(cardChoice) } : {}),
       ...(dateChanged ? { newMovedOn: movedOn } : {}),
       ...(countChanged ? { correctedQuantity: Number(count) } : {}),
       ...(note.trim() !== '' ? { correctionNote: note.trim() } : {}),
+      ...(keep === 'TOTAL' ? { keepTotal: true } : {}),
     };
     setIsSubmitting(true);
     try {
@@ -290,8 +306,9 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
         isDirty={
           movedOn !== date ||
           sellerId !== target.sellerId ||
-          (priceOpen && amount !== amountStartText(target, amountMode)) ||
-          amountMode === 'UNIT' ||
+          (editOpen && amount !== amountStartText(target, amountMode)) ||
+          amountMode !== startAmountMode(target) ||
+          keepBasis !== null ||
           !reflectToBasePrice ||
           receiptChoice !== NO_RECEIPT ||
           photo !== null ||
@@ -336,13 +353,13 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium text-gray-700">{COUNT_LABEL}</span>
-              {!countOpen ? (
+              {!editOpen || !countEditable ? (
                 <>
                   <span className="text-base font-semibold text-gray-900">
                     {editCountText(target.quantity, target.correctedQuantity)}
                   </span>
-                  {target.movementId !== null && target.correctable && (
-                    <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={openCountField}>
+                  {!editOpen && countEditable && (
+                    <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={openEdit}>
                       {FIELD_EDIT_LABEL}
                     </Button>
                   )}
@@ -358,7 +375,7 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
                     disabled={isSubmitting}
                     className={`${INPUT_CLASS} w-24 text-right`}
                   />
-                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={cancelCountField}>
+                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={cancelEdit}>
                     {FIELD_CANCEL_LABEL}
                   </Button>
                 </>
@@ -370,7 +387,7 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
             )}
           </div>
 
-          {countOpen && (
+          {editOpen && countEditable && (
             <div>
               <label className={LABEL_CLASS}>{CORRECTION_NOTE_LABEL}</label>
               <input
@@ -385,14 +402,14 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
           )}
 
           <div className="space-y-2">
-            {!priceOpen ? (
+            {!editOpen || target.price === null ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium text-gray-700">{AMOUNT_LABEL}</span>
                 <span className="text-base font-semibold text-gray-900">
                   {amountLineText(target.amount, target.unitPrices)}
                 </span>
-                {target.price !== null && (
-                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={openPriceField}>
+                {!editOpen && target.price !== null && !countEditable && (
+                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={openEdit}>
                     {FIELD_EDIT_LABEL}
                   </Button>
                 )}
@@ -424,14 +441,38 @@ export function RowEditModal({ target, row, date, sellers, onClose, onSaved }: R
                     className={`${INPUT_CLASS} w-32`}
                   />
                 </div>
-                {target.amount !== null && (
-                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={cancelPriceField}>
+                {!countEditable && (
+                  <Button size="sm" variant="secondary" disabled={isSubmitting} onClick={cancelEdit}>
                     {FIELD_CANCEL_LABEL}
                   </Button>
                 )}
               </div>
             )}
-            {priceOpen && target.price === 'PURCHASE' && (
+            {editOpen && keepChoiceNeeded(target, count, amount, amountMode) && (
+              <div className="flex flex-wrap items-center gap-3 text-sm text-gray-700">
+                <label className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name="keep-basis"
+                    checked={keepBasis === 'TOTAL'}
+                    onChange={() => setKeepBasis('TOTAL')}
+                    disabled={isSubmitting}
+                  />
+                  {keepBasisText(target, 'TOTAL')}
+                </label>
+                <label className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    name="keep-basis"
+                    checked={keepBasis === 'UNIT'}
+                    onChange={() => setKeepBasis('UNIT')}
+                    disabled={isSubmitting}
+                  />
+                  {keepBasisText(target, 'UNIT')}
+                </label>
+              </div>
+            )}
+            {editOpen && target.price === 'PURCHASE' && (
               <label className="flex items-center gap-2 text-xs text-gray-600">
                 <input
                   type="checkbox"

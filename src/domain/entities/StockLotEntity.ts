@@ -88,6 +88,8 @@ export interface StockDailyRow {
   allocations: StockAllocationPiece[];
   /** What left with this row as its lot, outbound day then id ascending (FEATURE_2612_06 D44 · R21); empty = none. */
   lotUses: StockLotUse[];
+  /** The row's amount basis — its purchase record's, else its lot's (FEATURE_2612_09 D21); null = not known. */
+  amountBasis: AmountBasis | null;
 }
 
 /** One outgoing row that took pieces from a lot (FEATURE_2612_06 D44). */
@@ -144,6 +146,7 @@ export const AMOUNT_LABEL = '금액';
 export const FIELD_EDIT_LABEL = '수정';
 export const FIELD_CANCEL_LABEL = '취소';
 export const MEMO_NEEDS_COUNT_MESSAGE = '개수를 바꿔야 메모가 남습니다.';
+export const KEEP_BASIS_MESSAGE = '총액과 단가 중 지킬 값을 고르세요.';
 
 /** 「12/1」 of a YYYY-MM-DD day — month and date without a leading zero. */
 const shortDay = (day: string) => {
@@ -230,6 +233,9 @@ export interface StockDateEdit {
   newMovedOn: string;
 }
 
+/** The side a person last typed (FEATURE_2612_09 D19 · D21); null on a row = not known (D15). */
+export type AmountBasis = 'TOTAL' | 'UNIT';
+
 /** One unit price of a row and how many pieces carry it (FEATURE_2611_17 D16). */
 export interface UnitCount {
   unitPrice: number;
@@ -255,6 +261,8 @@ export interface StockDailyShare {
   unitPrice: number | null;
   /** The unit price was filled from the registered price — show 「미기입」 (D22). */
   priceFromBase: boolean;
+  /** The share record's amount basis (FEATURE_2612_09 D21); null = not known. */
+  amountBasis: AmountBasis | null;
 }
 
 /** The share-line words (D8): 「영수증 없음」 · 「영수증 나중에」 · 「영수증」. */
@@ -467,6 +475,8 @@ export interface RowEditTarget {
   dateEdits: StockDateEdit[];
   correctable: boolean;
   correctedQuantity: number | null;
+  /** The amount basis the price field opens on and keeps (FEATURE_2612_09 D13 · D21); null = ask 「지킬 값」 (D24). */
+  amountBasis: AmountBasis | null;
 }
 
 const RECEIPT_FIELD: Record<ReceiptKind, 'PICK' | 'LATER_PHOTO' | 'FIXED'> = {
@@ -500,6 +510,7 @@ export function rowEditTarget(row: StockDailyRow): RowEditTarget | null {
     dateEdits: row.dateEdits,
     correctable: row.correctable,
     correctedQuantity: row.correctedQuantity,
+    amountBasis: row.amountBasis,
   };
 }
 
@@ -522,6 +533,7 @@ export function shareEditTarget(row: StockDailyRow, share: StockDailyShare): Row
     dateEdits: [],
     correctable: false,
     correctedQuantity: null,
+    amountBasis: share.amountBasis,
   };
 }
 
@@ -692,6 +704,45 @@ export function amountLineText(amount: number | null, unitPrices: UnitCount[] | 
 export function amountStartText(target: RowEditTarget, mode: 'TOTAL' | 'UNIT'): string {
   const value = mode === 'TOTAL' ? target.amount : singleUnitPrice(target.unitPrices);
   return value === null ? '' : String(value);
+}
+
+/** The basis the price field opens on: the row's UNIT basis, otherwise 「총액」 (FEATURE_2612_09 D13 · D24). */
+export function startAmountMode(target: RowEditTarget): 'TOTAL' | 'UNIT' {
+  return target.amountBasis === 'UNIT' ? 'UNIT' : 'TOTAL';
+}
+
+/** The typed amount to send, or undefined when the field is blank or still holds its opening number (FEATURE_2612_08 D6). */
+export function changedAmount(target: RowEditTarget, mode: 'TOTAL' | 'UNIT', text: string): number | undefined {
+  const typed = text.trim();
+  if (typed === '') return undefined;
+  const start = amountStartText(target, mode);
+  if (start !== '' && Number(typed) === Number(start)) return undefined;
+  return Number(typed);
+}
+
+/**
+ * The 「지킬 값」 line shows: a row without a basis, a known amount, a changed count and the amount number kept
+ * (FEATURE_2612_09 D22 · D24 · PLAN R8).
+ */
+export function keepChoiceNeeded(target: RowEditTarget, count: string, amount: string, mode: 'TOTAL' | 'UNIT'): boolean {
+  return (
+    target.price !== null &&
+    target.amountBasis === null &&
+    target.amount !== null &&
+    target.movementId !== null &&
+    target.correctable &&
+    /^\d+$/.test(count.trim()) &&
+    Number(count.trim()) !== currentCount(target.quantity, target.correctedQuantity) &&
+    changedAmount(target, mode, amount) === undefined &&
+    singleUnitPrice(target.unitPrices) !== null
+  );
+}
+
+/** One choice of the 「지킬 값」 line: 「총액 ₩19,000 지킴」 · 「단가 ₩1,000 지킴」 (FEATURE_2612_09 D24). */
+export function keepBasisText(target: RowEditTarget, basis: AmountBasis): string {
+  return basis === 'TOTAL'
+    ? `총액 ${formatWonOrUnknown(target.amount)} 지킴`
+    : `단가 ${formatWonOrUnknown(singleUnitPrice(target.unitPrices))} 지킴`;
 }
 
 /** One line of the 「재고 조회」 amount box (FEATURE_2611_02 D26 · D34). */

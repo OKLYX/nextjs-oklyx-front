@@ -65,6 +65,8 @@ export interface DailyRowEditRequest {
   correctedQuantity?: number;
   /** The note of that correction (FEATURE_2612_06 D20); read only with `correctedQuantity`. */
   correctionNote?: string;
+  /** 「총액 … 지킴」 picked — sent only as true with a changed count and no amount (FEATURE_2612_09 D24); omitted otherwise. */
+  keepTotal?: boolean;
 }
 
 /**
