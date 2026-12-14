@@ -21,6 +21,7 @@ import { StockProductThumb } from '@/app/dashboard/stock/components/StockProduct
 import { NameText } from '@/presentation/components/NameText';
 import { WorkTabs } from '@/app/dashboard/stock/components/WorkTabs';
 import { ClaimWorkPanel } from '@/app/dashboard/stock/components/ClaimWorkPanel';
+import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
 
 /**
  * 「재고관리 > 입고 작업」 (FEATURE_2610_19 D113 · D117).
@@ -42,6 +43,8 @@ import { ClaimWorkPanel } from '@/app/dashboard/stock/components/ClaimWorkPanel'
  *   registered price (D117 ⑥ · D135). An 「기초재고」 line without a seller stops the whole save (D19).
  * - 「입고」 · 「반품 재입고」 tabs (FEATURE_2611_34 D1 · D2) — the return tab is `ClaimWorkPanel`; this screen's page-wide
  *   keys are ignored while it is shown.
+ * - Below 768px the cart list switches to cards (`DataCardSwitch`); the table view scrolls inside its box
+ *   (`list-table-scroll`) so the page itself never scrolls sideways.
  */
 
 interface CartLine {
@@ -293,6 +296,58 @@ export function IntakeContainer() {
     }
   };
 
+  // A cart line's controls — the same in the table row and the narrow-screen card.
+  const renderSellerControl = (line: CartLine) =>
+    soleSeller ? (
+      <span className="text-gray-700">{soleSeller.sellerName}</span>
+    ) : (
+      <select
+        value={line.sellerId}
+        onChange={(e) => changeLine(line.key, { sellerId: e.target.value })}
+        className={INPUT_CLASS}
+      >
+        <option value="" disabled={line.reason === 'OPENING'}>
+          미정
+        </option>
+        {sellers.map((seller) => (
+          <option key={seller.id} value={seller.id}>
+            {seller.sellerName}
+          </option>
+        ))}
+      </select>
+    );
+
+  const renderReasonControl = (line: CartLine) => (
+    <select
+      value={line.reason}
+      onChange={(e) => changeLine(line.key, { reason: e.target.value as IntakeReason })}
+      className={`${INPUT_CLASS} max-w-full`}
+    >
+      <option value="PURCHASE">매입</option>
+      <option value="OPENING" disabled={lineSeller(line) === ''}>
+        {lineSeller(line) === '' ? OPENING_NEEDS_SELLER : '기초재고'}
+      </option>
+    </select>
+  );
+
+  const renderQuantityControl = (line: CartLine) => (
+    <input
+      type="number"
+      min={1}
+      value={line.quantity}
+      onChange={(e) =>
+        setCart((prev) => prev.map((l) => (l.key === line.key ? { ...l, quantity: e.target.value } : l)))
+      }
+      className={`${INPUT_CLASS} w-24`}
+    />
+  );
+
+  const renderRemoveButton = (line: CartLine) => (
+    <Button size="sm" variant="secondary" onClick={() => setCart((prev) => prev.filter((l) => l.key !== line.key))}>
+      빼기
+    </Button>
+  );
+
   return (
     <PageContainer title="입고 작업">
       <WorkTabs
@@ -412,7 +467,27 @@ export function IntakeContainer() {
             </div>
           )}
 
-          <div className="bg-white rounded-lg shadow p-4 space-y-3">
+          <DataCardSwitch
+            placement="page"
+            ready={cart.length > 0}
+            className="bg-white rounded-lg shadow p-4 list-table-scroll"
+            renderCards={() =>
+              cart.map((line) => (
+                <DataCard
+                  key={line.key}
+                  image={<StockProductThumb imageUrl={line.imageUrl} productId={line.productId} alt={line.productName} />}
+                  title={<NameText kind="product" name={line.productName} expandable />}
+                  badges={line.custom && <span className="text-xs text-amber-700">따로 정함</span>}
+                  fields={[
+                    { label: '판매자', value: renderSellerControl(line) },
+                    { label: '사유', value: renderReasonControl(line) },
+                    { label: '수량', value: renderQuantityControl(line) },
+                  ]}
+                  actions={renderRemoveButton(line)}
+                />
+              ))
+            }
+          >
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500">
@@ -442,63 +517,15 @@ export function IntakeContainer() {
                         </span>
                       </div>
                     </td>
-                    <td className="py-2">
-                      {soleSeller ? (
-                        <span className="text-gray-700">{soleSeller.sellerName}</span>
-                      ) : (
-                        <select
-                          value={line.sellerId}
-                          onChange={(e) => changeLine(line.key, { sellerId: e.target.value })}
-                          className={INPUT_CLASS}
-                        >
-                          <option value="" disabled={line.reason === 'OPENING'}>
-                            미정
-                          </option>
-                          {sellers.map((seller) => (
-                            <option key={seller.id} value={seller.id}>
-                              {seller.sellerName}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </td>
-                    <td className="py-2">
-                      <select
-                        value={line.reason}
-                        onChange={(e) => changeLine(line.key, { reason: e.target.value as IntakeReason })}
-                        className={INPUT_CLASS}
-                      >
-                        <option value="PURCHASE">매입</option>
-                        <option value="OPENING" disabled={lineSeller(line) === ''}>
-                          {lineSeller(line) === '' ? OPENING_NEEDS_SELLER : '기초재고'}
-                        </option>
-                      </select>
-                    </td>
-                    <td className="py-2">
-                      <input
-                        type="number"
-                        min={1}
-                        value={line.quantity}
-                        onChange={(e) =>
-                          setCart((prev) => prev.map((l) => (l.key === line.key ? { ...l, quantity: e.target.value } : l)))
-                        }
-                        className={`${INPUT_CLASS} w-24`}
-                      />
-                    </td>
-                    <td className="py-2 text-right">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => setCart((prev) => prev.filter((l) => l.key !== line.key))}
-                      >
-                        빼기
-                      </Button>
-                    </td>
+                    <td className="py-2">{renderSellerControl(line)}</td>
+                    <td className="py-2">{renderReasonControl(line)}</td>
+                    <td className="py-2">{renderQuantityControl(line)}</td>
+                    <td className="py-2 text-right">{renderRemoveButton(line)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </DataCardSwitch>
         </>
       )}
       <ClaimWorkPanel kind="RETURN_IN" active={tab === 'RETURN_IN'} />
