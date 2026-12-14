@@ -21,7 +21,8 @@ import { StockProductThumb } from '@/app/dashboard/stock/components/StockProduct
 import { NameText } from '@/presentation/components/NameText';
 import { WorkTabs } from '@/app/dashboard/stock/components/WorkTabs';
 import { ClaimWorkPanel } from '@/app/dashboard/stock/components/ClaimWorkPanel';
-import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
+import { DataCard, DataCardList } from '@/presentation/components/DataCard';
+import { useIsMobile } from '@/presentation/hooks/useIsMobile';
 
 /**
  * 「재고관리 > 입고 작업」 (FEATURE_2610_19 D113 · D117).
@@ -43,8 +44,8 @@ import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
  *   registered price (D117 ⑥ · D135). An 「기초재고」 line without a seller stops the whole save (D19).
  * - 「입고」 · 「반품 재입고」 tabs (FEATURE_2611_34 D1 · D2) — the return tab is `ClaimWorkPanel`; this screen's page-wide
  *   keys are ignored while it is shown.
- * - Below 768px the cart list switches to cards (`DataCardSwitch`); the table view scrolls inside its box
- *   (`list-table-scroll`) so the page itself never scrolls sideways.
+ * - Below 768px the cart is always cards (`DataCardList`) — no table/card toggle here, and the shared list view mode
+ *   is ignored, so the page never scrolls sideways. An empty cart shows only the hint. 768px and up = the table.
  */
 
 interface CartLine {
@@ -73,6 +74,8 @@ const today = () => {
 const INPUT_CLASS =
   'px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-blue-500';
 
+const EMPTY_CART_HINT = '바코드를 스캔하면 여기에 담깁니다.';
+
 /** 「미정」 + 「기초재고」 is never a pair (FEATURE_2611_01 D22) — the option label tells what to pick first. */
 const OPENING_NEEDS_SELLER = '기초재고 (먼저 판매자를 고르세요)';
 
@@ -99,6 +102,7 @@ export function IntakeContainer() {
   const [screenSellerId, setScreenSellerId] = useState('');
   const [screenReason, setScreenReason] = useState<IntakeReason>('PURCHASE');
   const nextKey = useRef(1);
+  const isMobile = useIsMobile();
 
   // D20: one seller = that seller, fixed (no 「미정」) — also for a line scanned before the seller list arrived.
   const soleSeller = sellers.length === 1 ? sellers[0] : null;
@@ -467,27 +471,29 @@ export function IntakeContainer() {
             </div>
           )}
 
-          <DataCardSwitch
-            placement="page"
-            ready={cart.length > 0}
-            className="bg-white rounded-lg shadow p-4 list-table-scroll"
-            renderCards={() =>
-              cart.map((line) => (
-                <DataCard
-                  key={line.key}
-                  image={<StockProductThumb imageUrl={line.imageUrl} productId={line.productId} alt={line.productName} />}
-                  title={<NameText kind="product" name={line.productName} expandable />}
-                  badges={line.custom && <span className="text-xs text-amber-700">따로 정함</span>}
-                  fields={[
-                    { label: '판매자', value: renderSellerControl(line) },
-                    { label: '사유', value: renderReasonControl(line) },
-                    { label: '수량', value: renderQuantityControl(line) },
-                  ]}
-                  actions={renderRemoveButton(line)}
-                />
-              ))
-            }
-          >
+          {isMobile ? (
+            cart.length === 0 ? (
+              <div className="bg-white rounded-lg shadow p-6 text-center text-sm text-gray-500">{EMPTY_CART_HINT}</div>
+            ) : (
+              <DataCardList placement="page">
+                {cart.map((line) => (
+                  <DataCard
+                    key={line.key}
+                    image={<StockProductThumb imageUrl={line.imageUrl} productId={line.productId} alt={line.productName} />}
+                    title={<NameText kind="product" name={line.productName} expandable />}
+                    badges={line.custom && <span className="text-xs text-amber-700">따로 정함</span>}
+                    fields={[
+                      { label: '판매자', value: renderSellerControl(line) },
+                      { label: '사유', value: renderReasonControl(line) },
+                      { label: '수량', value: renderQuantityControl(line) },
+                    ]}
+                    actions={renderRemoveButton(line)}
+                  />
+                ))}
+              </DataCardList>
+            )
+          ) : (
+            <div className="bg-white rounded-lg shadow p-4 list-table-scroll">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500">
@@ -502,7 +508,7 @@ export function IntakeContainer() {
                 {cart.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-6 text-center text-gray-500">
-                      바코드를 스캔하면 여기에 담깁니다.
+                      {EMPTY_CART_HINT}
                     </td>
                   </tr>
                 )}
@@ -525,7 +531,8 @@ export function IntakeContainer() {
                 ))}
               </tbody>
             </table>
-          </DataCardSwitch>
+            </div>
+          )}
         </>
       )}
       <ClaimWorkPanel kind="RETURN_IN" active={tab === 'RETURN_IN'} />
