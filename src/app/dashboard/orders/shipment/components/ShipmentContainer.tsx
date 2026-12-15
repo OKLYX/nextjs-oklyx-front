@@ -127,7 +127,8 @@ export function ShipmentContainer() {
   // 채널 셀렉트 옵션이자 동기화 대상. 출고관리는 미발송 주문만 다루므로 대상이 곧 활성 계정이다.
   const [syncTargets, setSyncTargets] = useState<SyncTarget[]>([]);
   const [orders, setOrders] = useState<OrderItem[]>([]);   // 서버 응답 원본(필터 전)
-  const [selectedStatus, setSelectedStatus] = useState<string | null>(null);
+  // Always one status — there is no 「전체」 tab on this screen; 결제완료 first.
+  const [selectedStatus, setSelectedStatus] = useState<string | null>('PAID');
   // 2nd-row chip under PAID. Every 1st-row click resets it to 'ALL' (FEATURE_2610_07 / D10·D14).
   const [paidStage, setPaidStage] = useState<PaidStage>('ALL');
   // 주문내역과 같은 클라이언트 검색(칩 4종). 서버를 부르지 않으므로 [조회] 없이 즉시 반영된다.
@@ -188,6 +189,9 @@ export function ShipmentContainer() {
       // 🔴 채널 선택도 푼다 — `visible` 은 selectedAccountId 로도 거르므로, 다른 채널이 골라진 채
       // 들어오면 검색어를 맞춰도 그 주문이 안 보인다.
       setSelectedAccountId('');
+      // 🔴 「전체」 탭이 없으므로 결제완료 · 그 아래 「전체」 칩으로 맞춘다 — 새 주문 알림의 주문은 결제완료다.
+      setSelectedStatus('PAID');
+      setPaidStage('ALL');
       // 🔴 서버 조회 조건은 건드리지 않는다 — 새 주문 알림은 14일 안의 건이라 이미 받아온 목록에 있다(D8).
     };
     applyDeepLink();
@@ -758,8 +762,8 @@ export function ShipmentContainer() {
           canceledCount={0}
           statuses={SHIPMENT_STATUSES}
           showCanceledChip={false}
-          allCount={countOrders(statusScoped)}
           equalWidth
+          requireSelection
         />
         {selectedStatus === 'PAID' && (
           <PaidStageFilter orders={paidScoped} selected={paidStage} onChange={handlePaidStageChange} />
