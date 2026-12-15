@@ -7,7 +7,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
  * **File**: src/infrastructure/stores/demoModeStore.ts
  *
  * **Usage**:
- *   const demoEnabled = useDemoModeStore((state) => state.enabled);   // components (TopBar · DemoModeBanner)
+ *   const demoEnabled = useDemoModeStore((state) => state.enabled);   // components (settings/demo DemoSettingsContainer · DemoModeBanner)
  *   if (useDemoModeStore.getState().enabled) { ... }                  // axios interceptors
  *
  * ⚠️ A change must be followed by window.location.reload() — screens fetch on open.
