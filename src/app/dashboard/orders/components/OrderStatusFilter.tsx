@@ -16,10 +16,15 @@ interface OrderStatusFilterProps {
   statuses?: readonly string[];
   /** 취소항목 칩 표시 여부. 출고관리는 취소를 아예 제외하므로 false. */
   showCanceledChip?: boolean;
-  /** 「전체」 tab count = the list when no chip is on (FEATURE_2611_32 / D26). */
-  allCount: number;
+  /** 「전체」 tab count = the list when no chip is on (FEATURE_2611_32 / D26). Unused with `requireSelection`. */
+  allCount?: number;
   /** true = the narrow tabs share the width (「출고관리」). */
   equalWidth?: boolean;
+  /**
+   * true = one status is always picked (「출고관리」): no 「전체」 tab below 768px, and re-clicking the active chip on
+   * wide screens does not clear it. The caller must start with a status, never null.
+   */
+  requireSelection?: boolean;
 }
 
 // Renders the order-status filter chips between the search card and the list.
@@ -30,6 +35,7 @@ interface OrderStatusFilterProps {
 // Wide screens: the chips as before (re-click clears, no 「전체」 chip). Below 768px: underline tabs with count
 // badges, a leading 「전체」 tab (= no chip), and re-tapping the picked tab does nothing; the tab row scrolls
 // sideways so the picked tab sits near the middle (FEATURE_2611_32 / D26 · D7 · D4-14).
+// `requireSelection` (「출고관리」) drops the 「전체」 tab and the re-click clear — a status is always picked.
 //
 // 후보(`statuses`)와 취소 칩(`showCanceledChip`)만 선택적으로 좁힐 수 있다(PLAN 2609_15 D12).
 // 기본값이 현행이라 주문내역 렌더는 무변경이고, 출고관리는 후보 2종 + 취소 칩 숨김으로 쓴다.
@@ -40,8 +46,9 @@ export function OrderStatusFilter({
   canceledCount,
   statuses = ORDER_STATUSES,
   showCanceledChip = true,
-  allCount,
+  allCount = 0,
   equalWidth = false,
+  requireSelection = false,
 }: OrderStatusFilterProps) {
   const isCanceledActive = selectedStatus === CANCELED_FILTER;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -59,7 +66,7 @@ export function OrderStatusFilter({
   }, [selectedStatus, equalWidth]);
 
   const tabs: { value: string | null; label: string; count: number }[] = [
-    { value: null, label: '전체', count: allCount },
+    ...(requireSelection ? [] : [{ value: null, label: '전체', count: allCount }]),
     ...statuses.map((s) => ({ value: s, label: getOrderStatusLabel(s), count: counts[s] ?? 0 })),
     ...(showCanceledChip ? [{ value: CANCELED_FILTER, label: '취소항목', count: canceledCount }] : []),
   ];
@@ -96,7 +103,7 @@ export function OrderStatusFilter({
           <button
             key={status}
             type="button"
-            onClick={() => onStatusChange(isActive ? null : status)}
+            onClick={isActive && requireSelection ? undefined : () => onStatusChange(isActive ? null : status)}
             className={`px-4 py-2 text-sm font-medium rounded-full border transition-colors ${
               isActive
                 ? 'bg-blue-600 text-white border-blue-600'
