@@ -120,6 +120,7 @@ function EditCarrierRateForm({
         cost: String(carrierRate.cost),
         effectiveDate: carrierRate.effectiveDate,
         isDefault: carrierRate.isDefault,
+        wholeMonth: carrierRate.wholeMonth,
       }}
       submitButtonLabel="수정"
       submitLoadingLabel="수정 중..."

@@ -12,6 +12,7 @@ import { CarrierRateTable } from './CarrierRateTable';
 import { CreateCarrierRateModal } from './CreateCarrierRateModal';
 import { EditCarrierRateModal } from './EditCarrierRateModal';
 import { PageContainer } from '@/presentation/components/PageContainer';
+import { ShippingVatCheckbox } from '@/presentation/components/ShippingVatCheckbox';
 import type { CreateCarrierRateRequest } from '@/application/dto/CreateCarrierRateRequest';
 import type { UpdateCarrierRateRequest } from '@/application/dto/UpdateCarrierRateRequest';
 
@@ -148,6 +149,7 @@ export function CarrierRateContainer() {
 
   return (
     <PageContainer title="택배비">
+        <ShippingVatCheckbox field="carrierVat" />
         <CarrierRateSearchCard
           searchCarrier={searchCarrier}
           onSearchChange={setSearchCarrier}

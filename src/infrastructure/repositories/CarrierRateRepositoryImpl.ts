@@ -14,6 +14,7 @@ export class CarrierRateRepositoryImpl implements CarrierRateRepository {
     cost: number;
     effectiveDate?: string;
     isDefault: boolean;
+    wholeMonth: boolean;
   }): Promise<CarrierRate> {
     const response = await axiosInstance.post('/api/admin/carrier-rate', data);
     return response.data.data;
@@ -27,6 +28,7 @@ export class CarrierRateRepositoryImpl implements CarrierRateRepository {
       cost: number;
       effectiveDate?: string;
       isDefault: boolean;
+      wholeMonth: boolean;
     }
   ): Promise<CarrierRate> {
     const response = await axiosInstance.patch(`/api/admin/carrier-rate/${id}`, data);

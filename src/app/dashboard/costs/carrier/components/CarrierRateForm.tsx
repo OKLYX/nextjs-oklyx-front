@@ -18,6 +18,7 @@ const carrierRateSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD 형식')
     .or(z.literal('')),
   isDefault: z.boolean(),
+  wholeMonth: z.boolean(),
 });
 
 type CarrierRateFormData = z.infer<typeof carrierRateSchema>;
@@ -80,6 +81,7 @@ export function CarrierRateForm({
       // does not get its start date pushed forward.
       effectiveDate: initialData?.effectiveDate ?? todayLocal(),
       isDefault: initialData?.isDefault ?? false,
+      wholeMonth: initialData?.wholeMonth ?? false,
     },
   });
 
@@ -91,6 +93,7 @@ export function CarrierRateForm({
         cost: initialData.cost ?? '',
         effectiveDate: initialData.effectiveDate ?? '',
         isDefault: initialData.isDefault ?? false,
+        wholeMonth: initialData.wholeMonth ?? false,
       });
     }
   }, [initialData, reset]);
@@ -234,6 +237,26 @@ export function CarrierRateForm({
                 <p className="mt-1 text-sm text-red-600">{errors.effectiveDate.message}</p>
               )}
             </>
+          )}
+        />
+      </div>
+
+      <div className="flex items-center">
+        <Controller
+          name="wholeMonth"
+          control={control}
+          render={({ field: { value, onChange } }) => (
+            <label className="flex items-center gap-2">
+              <input
+                id="wholeMonth"
+                type="checkbox"
+                checked={value || false}
+                onChange={(e) => onChange(e.target.checked)}
+                disabled={isLoading}
+                className="w-4 h-4"
+              />
+              <span className="text-sm font-medium">그 달 전체에 적용</span>
+            </label>
           )}
         />
       </div>

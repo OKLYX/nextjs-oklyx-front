@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { PageContainer } from '@/presentation/components/PageContainer';
+import { ShippingVatCheckbox } from '@/presentation/components/ShippingVatCheckbox';
 import type { BoxKind, Package } from '@/domain/entities/PackageEntity';
 import { boxKindOf } from '@/domain/entities/PackageEntity';
 import type { CreatePackageRequest } from '@/application/dto/CreatePackageRequest';
@@ -187,6 +188,7 @@ export function PackageContainer() {
 
   return (
     <PageContainer title="상자비">
+        <ShippingVatCheckbox field="boxVat" />
         <PackageSearchCard
           searchPackage={searchPackage}
           onSearchChange={handleSearchChange}
