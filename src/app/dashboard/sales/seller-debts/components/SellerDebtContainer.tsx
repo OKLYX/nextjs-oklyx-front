@@ -9,12 +9,16 @@ import { StockLotUseCase } from '@/application/usecases/StockLotUseCase';
 import { StockLotRepositoryImpl } from '@/infrastructure/repositories/StockLotRepositoryImpl';
 import {
   formatWonOrUnknown,
+  sellerDebtKindLabel,
   type SellerDebtEntry,
   type SellerDebtPair,
 } from '@/domain/entities/StockLotEntity';
+import { SHIPPING_MONTH_NOTICE, shippingBoxCells, shippingMonthLabel } from '@/domain/entities/ShippingDebtEntity';
+import { useAuthStore } from '@/infrastructure/stores/authStore';
 import { toast } from '@/infrastructure/stores/toastStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { SettlementModal } from './SettlementModal';
+import { ShippingPayerModal } from './ShippingPayerModal';
 import { UnitPriceModal } from './UnitPriceModal';
 
 /**
@@ -25,6 +29,7 @@ import { UnitPriceModal } from './UnitPriceModal';
  * - A click opens the cause list: 「출고 차용」 rows (order, product, quantity, amount or 「미기입」) and 「돈 정리」 rows
  *   (payer → receiver, memo, [취소]). A 「미기입」 row has [단가 입력], a price typed here has [단가 수정] (D141 · D143).
  * - [돈으로 정리] records a cash settlement of the open pair (D90).
+ * - 「배송비」 lines (FEATURE_2612_10 D10 · D35): one per debtor and month, a click opens the per-box lines and the D28 ① notice; 「배송비 금액 모름 N건」 sits next to 「미기입 N건」 (D16); [배송비 대납 설정] opens ShippingPayerModal (D29).
  *
  * The screen does not look at the stock link setting (D148 ③ ④).
  */
@@ -41,8 +46,26 @@ export function SellerDebtContainer() {
   const [priceEntry, setPriceEntry] = useState<SellerDebtEntry | null>(null);
   const [cancelEntry, setCancelEntry] = useState<SellerDebtEntry | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [openMonths, setOpenMonths] = useState<Set<string>>(new Set());
+  const [isPayerModalOpen, setIsPayerModalOpen] = useState(false);
+  const user = useAuthStore((state) => state.user);
 
   const keyOf = (pair: SellerDebtPair) => `${pair.sellerAId}:${pair.sellerBId}`;
+  const entryKey = (entry: SellerDebtEntry) =>
+    entry.kind === 'SHIPPING' ? `SHIPPING:${entry.fromSellerId}:${entry.month}` : `${entry.kind}:${entry.id}`;
+
+  const toggleMonth = (entry: SellerDebtEntry) => {
+    const key = entryKey(entry);
+    setOpenMonths((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   const loadPairs = useCallback(async () => {
     setIsLoading(true);
@@ -89,6 +112,7 @@ export function SellerDebtContainer() {
     }
     setOpenKey(key);
     setEntries([]);
+    setOpenMonths(new Set());
     void loadEntries(pair);
   };
 
@@ -101,7 +125,7 @@ export function SellerDebtContainer() {
   };
 
   const confirmCancel = async () => {
-    if (!cancelEntry) return;
+    if (!cancelEntry || cancelEntry.id === null) return;
     setIsCancelling(true);
     try {
       await useCase.cancelSettlement(cancelEntry.id);
@@ -116,7 +140,16 @@ export function SellerDebtContainer() {
   };
 
   return (
-    <PageContainer title="사업자 간 채무">
+    <PageContainer
+      title="사업자 간 채무"
+      action={
+        user?.role === 'ADMIN' ? (
+          <Button variant="secondary" onClick={() => setIsPayerModalOpen(true)}>
+            배송비 대납 설정
+          </Button>
+        ) : undefined
+      }
+    >
       <TableCard isLoading={isLoading} error={error} isEmpty={pairs.length === 0} emptyMessage="판매자 사이의 채무가 없습니다.">
         <table className="min-w-full divide-y divide-gray-200 text-sm">
           <tbody className="divide-y divide-gray-200">
@@ -131,6 +164,11 @@ export function SellerDebtContainer() {
                       {pair.unknownCount > 0 && (
                         <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800">
                           미기입 {pair.unknownCount}건
+                        </span>
+                      )}
+                      {pair.shippingUnknownCount > 0 && (
+                        <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800">
+                          배송비 금액 모름 {pair.shippingUnknownCount}건
                         </span>
                       )}
                     </td>
@@ -164,35 +202,82 @@ export function SellerDebtContainer() {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-200">
-                              {entries.map((entry) => (
-                                <tr key={`${entry.kind}:${entry.id}`} className={entry.cancelled ? 'text-gray-400' : ''}>
-                                  <td className="py-1 pr-3">{entry.date}</td>
-                                  <td className="py-1 pr-3">{entry.kind === 'BORROW' ? '출고 차용' : '돈 정리'}</td>
-                                  <td className="py-1 pr-3">
-                                    {entry.kind === 'BORROW'
-                                      ? `${entry.fromSellerName} ← ${entry.toSellerName} · 주문 ${entry.orderNumber ?? '-'} · ${entry.productName} ${entry.quantity}개`
-                                      : `${entry.fromSellerName} → ${entry.toSellerName}${entry.memo ? ` · ${entry.memo}` : ''}${entry.cancelled ? ' · 취소됨' : ''}`}
-                                  </td>
-                                  <td className="py-1 pr-3 text-right">{formatWonOrUnknown(entry.amount)}</td>
-                                  <td className="py-1 text-right">
-                                    {entry.kind === 'BORROW' && entry.canFillPrice && (
-                                      <Button size="sm" onClick={() => setPriceEntry(entry)}>
-                                        단가 입력
-                                      </Button>
+                              {entries.map((entry) => {
+                                const isShipping = entry.kind === 'SHIPPING';
+                                const isMonthOpen = isShipping && openMonths.has(entryKey(entry));
+                                return (
+                                  <Fragment key={entryKey(entry)}>
+                                    <tr
+                                      onClick={isShipping ? () => toggleMonth(entry) : undefined}
+                                      className={`${entry.cancelled ? 'text-gray-400' : ''}${isShipping ? ' cursor-pointer' : ''}`}
+                                    >
+                                      <td className="py-1 pr-3">{entry.date}</td>
+                                      <td className="py-1 pr-3">{sellerDebtKindLabel(entry.kind)}</td>
+                                      <td className="py-1 pr-3">
+                                        {entry.kind === 'SHIPPING'
+                                          ? `${openMonths.has(entryKey(entry)) ? '▾' : '▸'} ${shippingMonthLabel(entry)}`
+                                          : entry.kind === 'BORROW'
+                                            ? `${entry.fromSellerName} ← ${entry.toSellerName} · 주문 ${entry.orderNumber ?? '-'} · ${entry.productName} ${entry.quantity}개`
+                                            : `${entry.fromSellerName} → ${entry.toSellerName}${entry.memo ? ` · ${entry.memo}` : ''}${entry.cancelled ? ' · 취소됨' : ''}`}
+                                      </td>
+                                      <td className="py-1 pr-3 text-right">{formatWonOrUnknown(entry.amount)}</td>
+                                      <td className="py-1 text-right">
+                                        {entry.kind === 'BORROW' && entry.canFillPrice && (
+                                          <Button size="sm" onClick={() => setPriceEntry(entry)}>
+                                            단가 입력
+                                          </Button>
+                                        )}
+                                        {entry.kind === 'BORROW' && !entry.canFillPrice && entry.canEditPrice && (
+                                          <Button size="sm" variant="secondary" onClick={() => setPriceEntry(entry)}>
+                                            단가 수정
+                                          </Button>
+                                        )}
+                                        {entry.kind === 'SETTLEMENT' && !entry.cancelled && (
+                                          <Button size="sm" variant="secondary" onClick={() => setCancelEntry(entry)}>
+                                            취소
+                                          </Button>
+                                        )}
+                                      </td>
+                                    </tr>
+                                    {isMonthOpen && (
+                                      <tr>
+                                        <td colSpan={5} className="py-2 pl-6">
+                                          <p className="text-xs text-amber-700">{SHIPPING_MONTH_NOTICE}</p>
+                                          <table className="min-w-full text-xs">
+                                            <thead>
+                                              <tr className="text-left text-gray-500">
+                                                <th className="py-1 pr-3">포장일</th>
+                                                <th className="py-1 pr-3">주문</th>
+                                                <th className="py-1 pr-3">택배사</th>
+                                                <th className="py-1 pr-3">송장번호</th>
+                                                <th className="py-1 pr-3 text-right">택배비</th>
+                                                <th className="py-1 pr-3 text-right">상자비</th>
+                                                <th className="py-1" />
+                                              </tr>
+                                            </thead>
+                                            <tbody>
+                                              {(entry.boxes ?? []).map((box) => {
+                                                const cells = shippingBoxCells(box);
+                                                return (
+                                                  <tr key={box.parcelId}>
+                                                    <td className="py-1 pr-3">{cells[0]}</td>
+                                                    <td className="py-1 pr-3">{cells[1]}</td>
+                                                    <td className="py-1 pr-3">{cells[2]}</td>
+                                                    <td className="py-1 pr-3">{cells[3]}</td>
+                                                    <td className="py-1 pr-3 text-right">{cells[4]}</td>
+                                                    <td className="py-1 pr-3 text-right">{cells[5]}</td>
+                                                    <td className="py-1">{cells[6]}</td>
+                                                  </tr>
+                                                );
+                                              })}
+                                            </tbody>
+                                          </table>
+                                        </td>
+                                      </tr>
                                     )}
-                                    {entry.kind === 'BORROW' && !entry.canFillPrice && entry.canEditPrice && (
-                                      <Button size="sm" variant="secondary" onClick={() => setPriceEntry(entry)}>
-                                        단가 수정
-                                      </Button>
-                                    )}
-                                    {entry.kind === 'SETTLEMENT' && !entry.cancelled && (
-                                      <Button size="sm" variant="secondary" onClick={() => setCancelEntry(entry)}>
-                                        취소
-                                      </Button>
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
+                                  </Fragment>
+                                );
+                              })}
                             </tbody>
                           </table>
                         )}
@@ -232,6 +317,13 @@ export function SellerDebtContainer() {
         isLoading={isCancelling}
         onConfirm={() => void confirmCancel()}
         onCancel={() => setCancelEntry(null)}
+      />
+      <ShippingPayerModal
+        isOpen={isPayerModalOpen}
+        onClose={() => {
+          setIsPayerModalOpen(false);
+          void reloadOpen();
+        }}
       />
     </PageContainer>
   );
