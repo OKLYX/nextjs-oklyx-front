@@ -8,6 +8,7 @@ export interface CarrierRateRepository {
     cost: number;
     effectiveDate?: string;
     isDefault: boolean;
+    wholeMonth: boolean;
   }): Promise<CarrierRate>;
   updateCarrierRate(id: number, data: {
     carrierId: number;
@@ -15,6 +16,7 @@ export interface CarrierRateRepository {
     cost: number;
     effectiveDate?: string;
     isDefault: boolean;
+    wholeMonth: boolean;
   }): Promise<CarrierRate>;
   deleteCarrierRate(id: number): Promise<void>;
 }

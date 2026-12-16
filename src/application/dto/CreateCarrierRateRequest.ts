@@ -5,4 +5,5 @@ export interface CreateCarrierRateRequest {
   // Optional: omitted means "from today" on create and "keep as is" on update.
   effectiveDate?: string;
   isDefault: boolean;
+  wholeMonth: boolean;
 }

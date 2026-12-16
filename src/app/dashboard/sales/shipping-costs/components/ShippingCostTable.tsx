@@ -52,7 +52,7 @@ export function ShippingCostTable({
           <tr className="text-gray-700">
             <th className="px-4 py-3 text-left font-medium">{firstColumn}</th>
             <th className="px-4 py-3 text-right font-medium">송장 건수</th>
-            <th className="px-4 py-3 text-right font-medium">택배사에 낼 금액(부가세 포함)</th>
+            <th className="px-4 py-3 text-right font-medium">택배사에 낼 금액</th>
             <th className="px-4 py-3 text-right font-medium">금액 모름</th>
             <th className="px-4 py-3 text-right font-medium">포장 작업 안 거친 송장</th>
           </tr>

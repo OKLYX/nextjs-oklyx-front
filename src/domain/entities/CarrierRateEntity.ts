@@ -6,4 +6,5 @@ export interface CarrierRate {
   cost: number;
   effectiveDate: string;
   isDefault: boolean;
+  wholeMonth: boolean;
 }

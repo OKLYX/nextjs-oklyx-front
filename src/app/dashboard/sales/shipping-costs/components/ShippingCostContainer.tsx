@@ -4,6 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@/presentation/components/PageContainer';
 import { ShippingCostUseCase } from '@/application/usecases/ShippingCostUseCase';
 import { ShippingCostRepositoryImpl } from '@/infrastructure/repositories/ShippingCostRepositoryImpl';
+import { ShippingDebtUseCase } from '@/application/usecases/ShippingDebtUseCase';
+import { ShippingDebtRepositoryImpl } from '@/infrastructure/repositories/ShippingDebtRepositoryImpl';
+import {
+  SHIPPING_COST_DIFF_NOTICE,
+  shippingCostRuleText,
+  type ShippingCostSetting,
+} from '@/domain/entities/ShippingDebtEntity';
 import {
   sumShippingCostCounts,
   unknownPeriodRange,
@@ -44,9 +51,12 @@ const SELECT_CLASS =
  * - The by-channel call always runs — its sellers and channels fill the two selects of the date view.
  * - Amounts are the server's values; the screen only adds rows for the date view's 「전체」.
  * - A non-zero 「금액 모름」 number opens UnknownAmountPanel under the table for that row's range (FEATURE_2612_01 D2 · R8); changing the view or a filter closes it.
+ * - The rule sentence follows 「택배비에 부가세 10% 더하기」 and the 「사업자 간 채무」 notice shows once any 「배송비 대납」 row exists (FEATURE_2612_10 R16 · D32 ②).
  */
 export function ShippingCostContainer() {
   const useCase = useMemo(() => new ShippingCostUseCase(new ShippingCostRepositoryImpl()), []);
+  const debtUseCase = useMemo(() => new ShippingDebtUseCase(new ShippingDebtRepositoryImpl()), []);
+  const [setting, setSetting] = useState<ShippingCostSetting | null>(null);
 
   const initialRange = useMemo(() => currentMonthRange(), []);
   const [view, setView] = useState<ShippingCostView>('CHANNEL');
@@ -93,6 +103,16 @@ export function ShippingCostContainer() {
       await load();
     })();
   }, [load]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setSetting(await debtUseCase.getSettings());
+      } catch {
+        // Keep null: the rule sentence falls back to the default (VAT on) and the notice stays hidden.
+      }
+    })();
+  }, [debtUseCase]);
 
   const handlePeriodChange = useCallback((nextFrom: string, nextTo: string) => {
     setFrom(nextFrom);
@@ -268,8 +288,11 @@ export function ShippingCostContainer() {
       </PeriodFilter>
 
       <p className="text-sm text-gray-500">
-        택배사에 낼 금액은 포장 완료한 송장만 셉니다 (등록 단가 × 1.1, 원 단위 반올림).
+        {shippingCostRuleText(setting?.carrierVat !== false)}
       </p>
+      {setting?.payerDesignated && (
+        <p className="text-sm text-amber-700">{SHIPPING_COST_DIFF_NOTICE}</p>
+      )}
 
       {invalidRange && (
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
