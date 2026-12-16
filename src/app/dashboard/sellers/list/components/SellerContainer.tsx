@@ -6,6 +6,8 @@ import { SellerUseCase } from '@/application/usecases/SellerUseCase';
 import type { Seller } from '@/domain/entities/SellerEntity';
 import type { CreateSellerRequest } from '@/application/dto/SellerDTOs';
 import { PageContainer } from '@/presentation/components/PageContainer';
+import { toast } from '@/infrastructure/stores/toastStore';
+import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { SellerSearchCard } from './SellerSearchCard';
 import { SellerTable } from './SellerTable';
 import { CreateSellerModal } from './CreateSellerModal';
@@ -118,7 +120,8 @@ export function SellerContainer() {
       setSelectedSellerId(null);
       setHasSearched(false);
       setSellers([]);
-    } catch {
+    } catch (e) {
+      toast.error(extractErrorMessage(e, '판매자를 삭제하지 못했습니다.'));
       setIsDeleteLoading(false);
     }
   };

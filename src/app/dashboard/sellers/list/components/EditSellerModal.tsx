@@ -7,6 +7,7 @@ import type { Seller } from '@/domain/entities/SellerEntity';
 import type { CreateSellerRequest } from '@/application/dto/SellerDTOs';
 import { EditSellerForm } from './EditSellerForm';
 import { Modal } from '@/presentation/components/ui/Modal';
+import { ShippingPayerEditor } from '@/presentation/components/ShippingPayerEditor';
 
 interface EditSellerModalProps {
   isOpen: boolean;
@@ -85,12 +86,19 @@ export function EditSellerModal({
           ))}
         </div>
       ) : (
-        <EditSellerForm
-          seller={seller}
-          isLoading={isLoading}
-          onSubmit={handleSubmit}
-          onCancel={onClose}
-        />
+        <>
+          <EditSellerForm
+            seller={seller}
+            isLoading={isLoading}
+            onSubmit={handleSubmit}
+            onCancel={onClose}
+          />
+          {sellerId && (
+            <div className="mt-6 border-t border-gray-200 pt-4">
+              <ShippingPayerEditor sellerId={sellerId} />
+            </div>
+          )}
+        </>
       )}
     </Modal>
   );

@@ -8,7 +8,7 @@
 export interface ShippingCostCounts {
   /** Packed parcels, those with an unknown amount included. */
   packedCount: number;
-  /** Sum of 「registered rate × 1.1, rounded to the won」 over packed parcels whose amount is known. */
+  /** Sum of 「registered rate × (1 + VAT when 「택배비에 부가세 10% 더하기」 is on), rounded to the won」 over packed parcels whose amount is known. */
   amount: number;
   /** Packed parcels whose amount could not be picked (D7). */
   unknownAmountCount: number;

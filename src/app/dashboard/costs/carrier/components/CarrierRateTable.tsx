@@ -47,7 +47,7 @@ export function CarrierRateTable({
           <div className="space-y-1 text-sm text-gray-900">
             <p>비용: {rate.cost.toLocaleString()}원</p>
             <p>유형: {rate.type}</p>
-            <p>가격 적용: {rate.effectiveDate}</p>
+            <p>가격 적용: {rate.effectiveDate}{rate.wholeMonth ? ' · 그 달 전체' : ''}</p>
           </div>
         }
       />
@@ -84,7 +84,7 @@ export function CarrierRateTable({
               <td className="px-6 py-3 text-sm text-gray-900">{rate.carrier}</td>
               <td className="px-6 py-3 text-sm text-gray-900">{rate.type}</td>
               <td className="px-6 py-3 text-sm text-gray-900">{rate.cost.toLocaleString()}원</td>
-              <td className="px-6 py-3 text-sm text-gray-900">{rate.effectiveDate}</td>
+              <td className="px-6 py-3 text-sm text-gray-900">{rate.effectiveDate}{rate.wholeMonth ? ' · 그 달 전체' : ''}</td>
               <td className="px-6 py-3 text-sm">
                 {rate.isDefault ? (
                   <span className="inline-block px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">

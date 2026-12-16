@@ -6,7 +6,7 @@ import type { ReceiptSummary } from './PurchaseReceiptEntity';
  * Lots, the daily in/out view and the seller debt screen (FEATURE_2610_19).
  *
  * Mirrors the server views `StockDailyView` · `StockDailyRowView` · `IntakeBarcodeView` · `SellerDebtPairView` ·
- * `SellerDebtEntryView`. An amount of `null` is 「미기입」 — never draw it as 0 (D137 · D123).
+ * `SellerDebtEntryView` · `ShippingDebtBoxView`. An amount of `null` is 「미기입」 — never draw it as 0 (D137 · D123).
  */
 
 /** One product of the day a receipt can still be assigned to (D121 ① · D147). */
@@ -655,16 +655,30 @@ export interface SellerDebtPair {
   sellerAName: string;
   sellerBId: number;
   sellerBName: string;
-  /** Who owes `balance`; null = balance 0 (listed only because of 「미기입」). */
+  /** Who owes `balance`; null = balance 0 (listed only because of 「미기입」 or 「배송비 금액 모름」). */
   debtorId: number | null;
   balance: number;
   unknownCount: number;
+  /** 「배송비 금액 모름」 count (FEATURE_2612_10 R10). */
+  shippingUnknownCount: number;
+}
+
+export interface ShippingDebtBox {
+  parcelId: number;
+  packedOn: string;
+  orderNumbers: string[];
+  carrierName: string | null;
+  invoiceNumber: string;
+  deliveryCharge: number | null;
+  boxCharge: number;
+  sellerCount: number;
 }
 
 /** One cause line of a pair (D51 · D90 · D141 · D143). */
 export interface SellerDebtEntry {
-  kind: 'BORROW' | 'SETTLEMENT';
-  id: number;
+  kind: 'BORROW' | 'SETTLEMENT' | 'SHIPPING';
+  /** null on 「배송비」 (SHIPPING) lines. */
+  id: number | null;
   date: string;
   fromSellerId: number;
   fromSellerName: string;
@@ -680,6 +694,22 @@ export interface SellerDebtEntry {
   canEditPrice: boolean;
   memo: string | null;
   cancelled: boolean;
+  /** SHIPPING only (FEATURE_2612_10 D10 · D35); null on the other kinds. */
+  month: string | null;
+  soloBoxCount: number | null;
+  combinedBoxCount: number | null;
+  shippingUnknownCount: number | null;
+  boxes: ShippingDebtBox[] | null;
+}
+
+export function sellerDebtKindLabel(kind: SellerDebtEntry['kind']): string {
+  if (kind === 'BORROW') {
+    return '출고 차용';
+  }
+  if (kind === 'SETTLEMENT') {
+    return '돈 정리';
+  }
+  return '배송비';
 }
 
 /** 「판매자 미정」 seller label — the stock views show this for a seller of `null` (R2 · D116 ②). */

@@ -47,6 +47,7 @@ export function UnitPriceModal({ entry, onClose, onSaved }: UnitPriceModalProps)
       setError('단가는 0 이상의 숫자여야 합니다.');
       return;
     }
+    if (entry.id === null) return;
     setIsSubmitting(true);
     try {
       await useCase.fillUnitPrice(entry.id, price);
