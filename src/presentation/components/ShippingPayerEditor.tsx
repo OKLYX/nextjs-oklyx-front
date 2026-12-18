@@ -17,7 +17,7 @@ import { shippingPayerLabel, type ShippingPayer } from '@/domain/entities/Shippi
  *
  * **Purpose**: list the seller's 「배송비 대납」 rows (start month + paying seller or 「본인 부담」),
  * add a row (same start month overwrites on the server) and delete a row. Every save answers the whole list.
- * **Used in**: the seller edit modal and the 「배송비 대납 설정」 popup of the seller-debt screen.
+ * **Used in**: the seller detail panel of 「판매자 관리」 (SellerDetailPanel, FEATURE_2612_11 D6) and the 「배송비 대납 설정」 popup of the seller-debt screen.
  * **File**: src/presentation/components/ShippingPayerEditor.tsx
  *
  * **Examples**:

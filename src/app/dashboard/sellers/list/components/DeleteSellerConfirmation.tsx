@@ -9,6 +9,7 @@ interface DeleteSellerConfirmationProps {
   onConfirm: () => Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  nested?: boolean;
 }
 
 export function DeleteSellerConfirmation({
@@ -17,6 +18,7 @@ export function DeleteSellerConfirmation({
   onConfirm,
   onCancel,
   isLoading = false,
+  nested = false,
 }: DeleteSellerConfirmationProps) {
   return (
     <ConfirmDialog
@@ -39,6 +41,7 @@ export function DeleteSellerConfirmation({
       onCancel={onCancel}
       isDangerous
       isLoading={isLoading}
+      nested={nested}
     />
   );
 }
