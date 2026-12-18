@@ -9,6 +9,7 @@ import type { ProductImageUseCase } from '@/application/usecases/ProductImageUse
 import type { BarcodeExtractionUseCase } from '@/application/usecases/BarcodeExtractionUseCase';
 import { ProductImageGallery } from './ProductImageGallery';
 import { ProductUsageSection } from './ProductUsageSection';
+import { ProductActualStockSection } from './ProductActualStockSection';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { Button } from '@/presentation/components/ui/Button';
 import { Card } from '@/presentation/components/ui/Card';
@@ -268,6 +269,9 @@ export function ProductDetailView({
         error={usageError}
         onRetry={onReloadUsage}
       />
+
+      {/* FEATURE_2612_13 / D32: actual stock of this product (turn on / off, method). */}
+      <ProductActualStockSection productId={product.id} />
 
       {/* 기록 — 병합할 때 어느 쪽이 실제로 쓰이는지 보는 값이다.
           🔴 「최근 매입 날짜」는 넣지 않는다. 어느 응답에도 그 값이 없다(건수만 있다). */}

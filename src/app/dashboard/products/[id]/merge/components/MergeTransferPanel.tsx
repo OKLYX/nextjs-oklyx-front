@@ -18,6 +18,8 @@ export interface MergeTransferPanelProps {
   transfer: MergeTransferOptions;
   onChange: (key: keyof MergeTransferOptions, value: boolean) => void;
   disabled?: boolean;
+  /** FEATURE_2612_13 / D76: rows that cannot be turned off — an actual-stock product moves its stock rows. */
+  lockedKeys?: (keyof MergeTransferOptions)[];
 }
 
 export function MergeTransferPanel({
@@ -25,6 +27,7 @@ export function MergeTransferPanel({
   transfer,
   onChange,
   disabled = false,
+  lockedKeys = [],
 }: MergeTransferPanelProps) {
   const rows = TRANSFER_ROWS.filter((row) => (discardHistory[row.countKey] ?? 0) > 0);
 
@@ -34,26 +37,33 @@ export function MergeTransferPanel({
         <p className="text-sm text-gray-600">버릴 물품에 옮길 기록이 없습니다.</p>
       ) : (
         <ul className="space-y-2">
-          {rows.map((row) => (
-            <li key={row.key} className="flex items-center gap-3 text-sm">
-              <label className="flex flex-1 cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={transfer[row.key]}
-                  disabled={disabled}
-                  onChange={(event) => onChange(row.key, event.target.checked)}
-                />
-                <span className="w-24 text-gray-900">{row.label}</span>
-                <span className="text-gray-600">
-                  {discardHistory[row.countKey]}
-                  {row.unit}
+          {rows.map((row) => {
+            const locked = lockedKeys.includes(row.key);
+            return (
+              <li key={row.key} className="flex items-center gap-3 text-sm">
+                <label className="flex flex-1 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={locked || transfer[row.key]}
+                    disabled={disabled || locked}
+                    onChange={(event) => onChange(row.key, event.target.checked)}
+                  />
+                  <span className="w-24 text-gray-900">{row.label}</span>
+                  <span className="text-gray-600">
+                    {discardHistory[row.countKey]}
+                    {row.unit}
+                  </span>
+                </label>
+                <span className="text-xs text-gray-500">
+                  {locked
+                    ? '실제 재고로 관리 중인 물품이 있어 재고 이동을 함께 옮깁니다'
+                    : transfer[row.key]
+                      ? (row.note ?? '')
+                      : '끄면 버릴 물품과 함께 묻힙니다'}
                 </span>
-              </label>
-              <span className="text-xs text-gray-500">
-                {transfer[row.key] ? (row.note ?? '') : '끄면 버릴 물품과 함께 묻힙니다'}
-              </span>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 
