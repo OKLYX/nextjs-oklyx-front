@@ -42,6 +42,8 @@
  *   ⚠️ 비교는 타이핑할 때가 아니라 **닫으려 할 때 한 번**이라 리렌더 비용이 없다.
  *   ⚠️ 수정 팝업은 열린 뒤 비동기로 값이 채워지므로, **사용자가 처음 손대기 전까지는 기준값을
  *   계속 따라 올린다**(프리필을 입력으로 오판하지 않게).
+ *   ⚠️ The comparison lives in `useUnsavedInputs` (src/presentation/hooks/useUnsavedInputs.ts) — the seller detail panel inline editors use the same rule (FEATURE_2612_11 D17).
+ *   `disableAutoDirtyCheck` turns the comparison off so `isDirty` alone decides — only the narrow-screen seller popup (FEATURE_2612_11 D26).
  * - 값이 DOM 컨트롤에 없는 팝업(이미지 선택, 칩 목록 등)은 `isDirty` 로 직접 알려준다.
  *   넘기면 자동 판정보다 우선한다.
  * - 확인은 **닫기 경로 전부**(✕ · ESC · 바깥 클릭)에 걸린다. 한 경로만 막으면 나머지로 그대로
@@ -81,9 +83,10 @@
  * ❌ 호출부에서 Radix(`Dialog.Root` 등)를 직접 import 하지 않는다.
  */
 
-import { CSSProperties, ReactNode, useCallback, useRef, useState } from 'react';
+import { CSSProperties, ReactNode, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ArrowLeft, X } from 'lucide-react';
+import { useUnsavedInputs } from '@/presentation/hooks/useUnsavedInputs';
 
 export type ModalVariant = 'content' | 'alert';
 
@@ -103,8 +106,11 @@ export interface ModalProps {
   /**
    * 작성 중인 입력이 있는지 **직접** 알려준다. 기본은 자동 판정(패널 안 입력값 비교)이므로
    * 보통 넘길 필요가 없다. 값이 DOM 컨트롤에 없는 팝업(이미지 선택·칩 목록 등)에만 쓴다.
+   * With `disableAutoDirtyCheck` it is the only judge (the narrow-screen seller popup passes the seller screen's own judgement, FEATURE_2612_11 D26).
    */
   isDirty?: boolean;
+  /** When true, the built-in input comparison is off and only `isDirty` decides the close confirm (the narrow-screen seller popup, FEATURE_2612_11 D26). Default `false`. */
+  disableAutoDirtyCheck?: boolean;
   /** ESC 로도 닫히지 않게 한다. API 호출 중처럼 **중단되면 안 되는** 구간에만 쓴다 */
   disableClose?: boolean;
   /** 다른 모달 **위에** 뜨는 팝업이면 `true` → `z-[60]`. 기본 `false`(`z-50`) */
@@ -114,30 +120,6 @@ export interface ModalProps {
   /** 768px 미만이면 화면 가득 + 제목 줄 [뒤로] (✕ 숨김). 주문 상세 전용 */
   fullScreenOnNarrow?: boolean;
   children: ReactNode;
-}
-
-/**
- * 패널 안 입력 컨트롤의 현재 값을 한 문자열로 직렬화한다.
- *
- * 닫기 확인 여부를 "열었을 때와 지금이 다른가" 로 판정하기 위한 것이다. 변경 플래그를 켜는
- * 방식(`setHasUpdate(true)`)으로는 **되돌렸을 때 다시 false 가 되지 않는다** — 그래서 플래그가
- * 아니라 값 비교를 쓴다. 타이핑할 때마다가 아니라 **닫으려 할 때 한 번만** 계산하므로
- * 리렌더 비용이 없다.
- */
-function snapshotInputs(root: HTMLElement | null): string {
-  if (!root) return '';
-  const parts: string[] = [];
-  root.querySelectorAll('input, select, textarea').forEach((el, i) => {
-    if (el instanceof HTMLInputElement) {
-      // 파일 입력은 값 비교가 불가능하므로 "파일이 붙었는가" 로만 본다.
-      if (el.type === 'file') parts.push(`${i}:file:${el.files?.length ?? 0}`);
-      else if (el.type === 'checkbox' || el.type === 'radio') parts.push(`${i}:${el.checked}`);
-      else parts.push(`${i}:${el.value}`);
-    } else if (el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
-      parts.push(`${i}:${el.value}`);
-    }
-  });
-  return parts.join('\u0001');
 }
 
 /** 네 변 공통 마진 · 폭 2종은 globals.css 의 변수 한 곳이 소유한다. */
@@ -159,6 +141,7 @@ export function Modal({
   variant = 'content',
   closeOnOverlayClick = false,
   isDirty = false,
+  disableAutoDirtyCheck = false,
   disableClose = false,
   nested = false,
   fullHeight = false,
@@ -166,50 +149,10 @@ export function Modal({
   children,
 }: ModalProps) {
   const [confirmingClose, setConfirmingClose] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const baselineRef = useRef('');
-  // 사용자가 아직 한 번도 손대지 않았으면 기준값을 계속 갱신한다 — 수정 팝업은 열린 뒤
-  // 비동기로 값이 채워지므로, 마운트 시점만 기준으로 삼으면 프리필을 "입력"으로 오판한다.
-  const touchedRef = useRef(false);
+  const unsaved = useUnsavedInputs();
 
   const z = nested ? 'z-[60]' : 'z-50';
   const overlay = variant === 'alert' ? 'bg-black/70' : 'bg-black/50';
-
-  /**
-   * 패널 ref 콜백 — 붙는 순간의 값을 기준값으로 잡고, 값 변경 감지를 **네이티브 리스너**로 건다.
-   *
-   * ⚠️ React 합성 이벤트(`onInputCapture`)를 쓰지 말 것 — 중간 컴포넌트가 전파를 멈추거나
-   * 값을 프로그램으로 넣는 경로에서 조용히 누락된다(2026-09-12 실측). 캡처 단계 네이티브
-   * 리스너는 패널 안에서 일어나는 모든 값 변경을 놓치지 않는다.
-   */
-  const attachPanel = useCallback((node: HTMLDivElement | null) => {
-    panelRef.current = node;
-    touchedRef.current = false;
-    baselineRef.current = snapshotInputs(node);
-    if (!node) return;
-
-    // 값이 바뀌기 **직전**(keydown → input, pointerdown → change)에 기준값을 확정한다.
-    // 아직 손대지 않았을 때만 갱신하므로, 열린 뒤 비동기로 채워지는 값도 여기까지 흡수된다.
-    const captureBaseline = () => {
-      if (!touchedRef.current) baselineRef.current = snapshotInputs(node);
-    };
-    // 실제로 값이 바뀐 순간에만 "손댔다" 로 기록한다.
-    const markTouched = () => {
-      touchedRef.current = true;
-    };
-
-    node.addEventListener('keydown', captureBaseline, true);
-    node.addEventListener('pointerdown', captureBaseline, true);
-    node.addEventListener('input', markTouched, true);
-    node.addEventListener('change', markTouched, true);
-
-    return () => {
-      node.removeEventListener('keydown', captureBaseline, true);
-      node.removeEventListener('pointerdown', captureBaseline, true);
-      node.removeEventListener('input', markTouched, true);
-      node.removeEventListener('change', markTouched, true);
-    };
-  }, []);
 
   // 닫기 경로는 ✕ · ESC · 바깥 클릭 셋뿐이고, 전부 이 함수를 지난다.
   const requestClose = () => {
@@ -217,8 +160,7 @@ export function Modal({
     // 호출부가 `isDirty` 를 명시하면 그것이 이긴다(값이 DOM 컨트롤에 없는 팝업용).
     // ⚠️ 값을 한 번도 바꾸지 않았으면 비교 자체를 하지 않는다 — 비동기로 채워진 값을
     //    "사용자가 입력한 것" 으로 오판해 빈 팝업에서 확인창이 뜨던 버그(2026-09-12).
-    const dirty =
-      isDirty || (touchedRef.current && snapshotInputs(panelRef.current) !== baselineRef.current);
+    const dirty = isDirty || (!disableAutoDirtyCheck && unsaved.isDirty());
     if (dirty) {
       setConfirmingClose(true);
       return;
@@ -242,7 +184,8 @@ export function Modal({
         <Dialog.Portal>
           <Dialog.Overlay className={`fixed inset-0 ${overlay} ${z}`} />
           <Dialog.Content
-            ref={attachPanel}
+            // eslint-disable-next-line react-hooks/refs -- `attach` is a ref callback, not a ref value read during render.
+            ref={unsaved.attach}
             aria-describedby={undefined}
             style={panelStyle(variant, fullHeight)}
             className={`fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${z} flex flex-col rounded-lg bg-white shadow-lg${fullScreenOnNarrow ? ' modal-fullscreen-narrow' : ''}`}

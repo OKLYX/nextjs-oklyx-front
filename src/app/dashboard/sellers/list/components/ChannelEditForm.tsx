@@ -73,7 +73,7 @@ interface ChannelEditFormProps {
   // Channel PATCH → platform defaults PUT (Coupang = suffix, 11st = notices, ESM · LotteON = none — FEATURE_2610_26 /
   // D57 · FEATURE_2610_24 / D55)
   // → fixed-cost PUT → shipping PUT run sequentially in the parent (FEATURE_2610_16 / D22).
-  // Any failure throws here → inline banner + retry, modal stays open (see EditChannelModal).
+  // Any failure throws here → inline banner + retry, the form stays open (see useChannelEdit in ChannelEditSession).
   // 🔴 fixedCostItems = null means the fixed-cost section is not ready (loading or load failure), so it is not
   // saved — a replace (PUT) built from a list that was never read would cut every existing link.
   // shipping = null means there is nothing to send: not loaded, failed to load, or unchanged.
@@ -98,7 +98,7 @@ interface ChannelEditFormProps {
   fixedCostsLoading?: boolean;
   fixedCostsError?: string;
   onRetryFixedCosts?: () => void;
-  /** The stored shipping default + address lists (EditChannelModal loads them on open). null = not loaded. */
+  /** The stored shipping default + address lists (useChannelEdit loads them when the form mounts). null = not loaded. */
   shipping?: ChannelShippingData | null;
   shippingLoading?: boolean;
   shippingError?: string;
