@@ -20,8 +20,7 @@ interface EditChannelModalProps {
   detailTemplates: TemplateOption[];
   templatesLoading: boolean;
   /**
-   * Fixed-cost catalog (FEATURE_2609_33). The caller (SellerChannelSection · CoverageMatrix) owns the useCase and
-   * injects it.
+   * Fixed-cost catalog (FEATURE_2609_33). The caller (CoverageMatrix) owns the useCase and injects it.
    */
   fixedCostUseCase: FixedCostUseCase;
   fixedCosts: PlatformFixedCost[];
@@ -30,7 +29,7 @@ interface EditChannelModalProps {
   onReloadFixedCosts: () => Promise<void>;
   /**
    * Shipping read / save for the 「배송」 tab (FEATURE_2610_16 / D19 · D22). Owned by the caller
-   * (SellerChannelSection · CoverageMatrix).
+   * (CoverageMatrix).
    */
   shippingUseCase: ShippingUseCase;
   /**
@@ -43,7 +42,7 @@ interface EditChannelModalProps {
 /**
  * Edit modal for a single sales channel (MarketplaceAccount).
  *
- * Pre-fills ChannelEditForm from the passed channel (the caller already holds it — the seller screen's channel list, or the master detail [배송 설정하기] lookup, FEATURE_2610_16 / D29). This is the modal shell of `useChannelEdit` + `ChannelEditBody` (ChannelEditSession.tsx, FEATURE_2612_11 D19): the save order (channel PATCH → platform defaults PUT → fixed-cost PUT → shipping PUT only when changed), the fixed-cost / shipping loading and the 「배송 설정 저장」 notice (closing it closes this modal) live there. This file owns only the modal, its footer [취소] [저장] and the props of its callers.
+ * Pre-fills ChannelEditForm from the passed channel (the caller already holds it — the master detail [배송 설정하기] lookup; the seller screen edits a channel in its card — ChannelEditCard, FEATURE_2610_16 / D29). This is the modal shell of `useChannelEdit` + `ChannelEditBody` (ChannelEditSession.tsx, FEATURE_2612_11 D19): the save order (channel PATCH → platform defaults PUT → fixed-cost PUT → shipping PUT only when changed), the fixed-cost / shipping loading and the 「배송 설정 저장」 notice (closing it closes this modal) live there. This file owns only the modal, its footer [취소] [저장] and the props of its callers.
  */
 export function EditChannelModal(props: EditChannelModalProps) {
   if (!props.isOpen || !props.channel) {

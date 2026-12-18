@@ -50,7 +50,7 @@ import { PLATFORMS, platformName } from '@/config/platforms';
 // Exported so the carrier platform codes screen shows the same options (D19).
 export const PLATFORM_OPTIONS = PLATFORMS.map((p) => ({ value: p, label: platformName(p) }));
 
-/** The modal footer [저장] sits outside this form and submits it through this id (FEATURE_2610_16 / D34). */
+/** The [저장] of the shell (EditChannelModal footer · ChannelEditCard actions) sits outside this form and submits it through this id (FEATURE_2610_16 / D34 · FEATURE_2612_11 D10). */
 export const CHANNEL_EDIT_FORM_ID = 'channel-edit-form';
 
 /** The shipping save the 「배송」 tab asks for (FEATURE_2610_16 / D22) — only when it differs from the loaded value. */
@@ -84,13 +84,13 @@ interface ChannelEditFormProps {
     fixedCostItems: AccountFixedCostRequestItem[] | null,
     shipping: ChannelShippingChange | null,
   ) => Promise<void>;
-  /** Reports the form validity; the modal footer [저장] stays disabled while it is false (FEATURE_2610_16 / D34). */
+  /** Reports the form validity; the shell's [저장] stays disabled while it is false (FEATURE_2610_16 / D34). */
   onValidityChange: (valid: boolean) => void;
   thumbTemplates?: TemplateOption[];
   detailTemplates?: TemplateOption[];
   templatesLoading?: boolean;
   /**
-   * Fixed-cost catalog + this channel's current links (the useCase belongs to the modal's caller — never created in
+   * Fixed-cost catalog + this channel's current links (the useCase belongs to the shell's caller — never created in
    * the form).
    */
   fixedCosts?: PlatformFixedCost[];
@@ -111,7 +111,8 @@ interface ChannelEditFormProps {
 
 /**
  * Edit form of one sales channel, in three tabs (FEATURE_2610_16 / D20): 「기본 정보」 · 「플랫폼 기본값」 ·
- * 「배송」. The form mounts with the modal and opens on `initialTab` — 「기본 정보」 unless the caller passes another
+ * 「배송」. The form mounts with its shell (EditChannelModal or ChannelEditCard)
+ * and opens on `initialTab` — 「기본 정보」 unless the caller passes another
  * tab (D29). One [저장] saves every tab (D22).
  */
 export function ChannelEditForm({
@@ -199,7 +200,7 @@ export function ChannelEditForm({
     },
   });
 
-  // FEATURE_2610_16 / D34: [저장] lives in the modal footer, outside this form, so the validity is reported up.
+  // FEATURE_2610_16 / D34: [저장] lives in the shell (modal footer or card actions), outside this form, so the validity is reported up.
   useEffect(() => {
     onValidityChange(formState.isValid);
   }, [formState.isValid, onValidityChange]);

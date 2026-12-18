@@ -14,6 +14,7 @@ interface CreateChannelModalProps {
   thumbTemplates: TemplateOption[];
   detailTemplates: TemplateOption[];
   templatesLoading: boolean;
+  nested?: boolean;
 }
 
 export function CreateChannelModal({
@@ -25,6 +26,7 @@ export function CreateChannelModal({
   thumbTemplates,
   detailTemplates,
   templatesLoading,
+  nested = false,
 }: CreateChannelModalProps) {
   if (!isOpen) {
     return null;
@@ -36,6 +38,7 @@ export function CreateChannelModal({
       onClose={onClose}
       title={`판매채널 추가 — ${sellerName}`}
       disableClose={isLoading}
+      nested={nested}
     >
       <ChannelRegistrationForm
         isLoading={isLoading}

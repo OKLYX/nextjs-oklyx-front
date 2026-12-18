@@ -173,8 +173,8 @@ export function SellerDetailPanel({ sellerId, showPaymentCards, inModal, onSaved
             <ShippingPayerEditor sellerId={sellerId} />
           </div>
 
-          <SellerChannelSection sellerId={sellerId} sellerName={seller.sellerName} />
-          {showPaymentCards && <SellerCardSection sellerId={sellerId} sellerName={seller.sellerName} />}
+          <SellerChannelSection sellerId={sellerId} sellerName={seller.sellerName} inModal={inModal} />
+          {showPaymentCards && <SellerCardSection sellerId={sellerId} sellerName={seller.sellerName} inModal={inModal} />}
         </>
       )}
     </div>

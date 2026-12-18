@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import { MarketplaceAccountRepositoryImpl } from '@/infrastructure/repositories/MarketplaceAccountRepositoryImpl';
 import { MarketplaceAccountUseCase } from '@/application/usecases/MarketplaceAccountUseCase';
@@ -16,31 +16,47 @@ import type { PlatformFixedCost } from '@/domain/entities/FixedCost';
 import type { MarketplaceAccount, TemplateOption } from '@/domain/entities/MarketplaceAccountEntity';
 import type { CreateMarketplaceAccountForm } from '@/application/dto/MarketplaceAccountDTOs';
 import { CreateChannelModal } from './CreateChannelModal';
-import { ChannelDetailsModal } from './ChannelDetailsModal';
-import { EditChannelModal } from './EditChannelModal';
 import { DeleteChannelConfirmation } from './DeleteChannelConfirmation';
-import { platformDisplayName, platformName } from '@/config/platforms';
-import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
+import { ChannelEditCard } from './ChannelEditCard';
+import { useSellerEditGuardContext } from './SellerEditGuard';
+import { platformName } from '@/config/platforms';
+import { DataCard, DataCardList } from '@/presentation/components/DataCard';
 
 interface SellerChannelSectionProps {
   sellerId: number;
   sellerName: string;
+  inModal: boolean;
+}
+
+function channelTitle(channel: MarketplaceAccount): ReactNode {
+  return <span className="text-base font-semibold">{platformName(channel.platform)}</span>;
+}
+
+function channelStatusChip(channel: MarketplaceAccount): ReactNode {
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+        channel.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
+      }`}
+    >
+      {channel.isActive ? '활성' : '비활성'}
+    </span>
+  );
 }
 
 /**
- * Sales-channel (MarketplaceAccount) section that expands when a seller row is toggled.
+ * Sales-channel (MarketplaceAccount) section of the seller detail panel (SellerDetailPanel — FEATURE_2612_11 D4 · D9 · D10 · D16).
  *
  * Self-manages the channel list query and the create-modal state for its seller.
  * Loads channels via `GET /api/admin/marketplace-account?sellerId=X`.
  */
-export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSectionProps) {
+export function SellerChannelSection({ sellerId, sellerName, inModal }: SellerChannelSectionProps) {
+  const guard = useSellerEditGuardContext();
   const [channels, setChannels] = useState<MarketplaceAccount[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isModalLoading, setIsModalLoading] = useState(false);
-  const [selectedChannel, setSelectedChannel] = useState<MarketplaceAccount | null>(null);
-  const [editChannel, setEditChannel] = useState<MarketplaceAccount | null>(null);
   const [deleteChannel, setDeleteChannel] = useState<MarketplaceAccount | null>(null);
   const [isDeleteLoading, setIsDeleteLoading] = useState(false);
   const [fixedCosts, setFixedCosts] = useState<PlatformFixedCost[]>([]);
@@ -66,7 +82,7 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
   const shippingUseCase = useMemo(() => new ShippingUseCase(new ShippingRepositoryImpl()), []);
   const fixedCostUseCase = useMemo(() => new FixedCostUseCase(new FixedCostRepositoryImpl()), []);
 
-  // 고정비 카탈로그는 채널 상세·수정이 함께 쓰므로 섹션이 한 번 로드해 prop 으로 내린다
+  // The fixed-cost catalog is shared by every channel edit card, so the section loads it once and passes it down
   // (모달·폼 안에서 useCase 를 새로 만들지 않는다). 🔴 조회 실패를 "등록된 항목 없음" 으로
   // 흘리지 않도록 에러를 그대로 들고 내려간다 — 이미 등록한 사용자에게 거짓 안내가 된다.
   const loadFixedCosts = useCallback(async () => {
@@ -169,9 +185,8 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
     }
   };
 
-  const handleEditSuccess = async () => {
-    setEditChannel(null);
-    setSelectedChannel(null);
+  const handleChannelSaved = async () => {
+    guard.endEdit();
     await loadChannels();
   };
 
@@ -181,49 +196,73 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
       setIsDeleteLoading(true);
       await useCase.delete(deleteChannel.id);
       setDeleteChannel(null);
-      setSelectedChannel(null);
       await loadChannels();
     } finally {
       setIsDeleteLoading(false);
     }
   };
 
-  // Narrow-screen cards (FEATURE_2610_31 D14 · D25 · D37): the app's channel tile — platform, status chip and › at
-  // the right end, 「별칭」 · 「벤더 ID」 lines, the 11st key warning; the table's Access Key at the bottom. Floating
-  // cards — the section sits inside a seller row. A tap opens the channel like a row tap.
+  // Channel cards in every width (FEATURE_2612_11 D9 · D16 · R6): platform and status chip, 「별칭」 · 「벤더 ID」 lines,
+  // the 11st / LotteON key warnings, Access Key, and [수정] [삭제] — no tap, no chevron. The card under edit is
+  // ChannelEditCard (the edit tabs in place of the summary).
   const renderCards = () =>
-    channels.map((channel) => (
-      <DataCard
-        key={channel.id}
-        onClick={() => setSelectedChannel(channel)}
-        title={<span className="text-base font-semibold">{platformName(channel.platform)}</span>}
-        trailing={
-          <>
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                channel.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
-              }`}
-            >
-              {channel.isActive ? '활성' : '비활성'}
-            </span>
-            <span className="text-base text-gray-500">›</span>
-          </>
-        }
-        body={
-          <div className="text-sm text-gray-500">
-            <p>별칭: {channel.accountAlias || '-'}</p>
-            <p>벤더 ID: {channel.vendorId || '-'}</p>
-            {channel.elevenstKeyRenewalNeeded && (
-              <p className="text-xs text-amber-800">11번가 키가 곧 멈춥니다 — 셀러오피스 API 관리에서 갱신하세요</p>
-            )}
-            {channel.lotteonKeyRenewalNeeded && (
-              <p className="text-xs text-amber-800">롯데ON 키 만료가 다가옵니다 — 판매자센터에서 새 키를 받아 넣으세요</p>
-            )}
-          </div>
-        }
-        extraFields={[{ label: 'Access Key', value: channel.accessKey || '-' }]}
-      />
-    ));
+    channels.map((channel) =>
+      guard.isEditTarget({ kind: 'channel', id: channel.id }) ? (
+        <ChannelEditCard
+          key={channel.id}
+          channel={channel}
+          title={channelTitle(channel)}
+          trailing={channelStatusChip(channel)}
+          thumbTemplates={thumbTemplates}
+          detailTemplates={detailTemplates}
+          templatesLoading={templatesLoading}
+          fixedCostUseCase={fixedCostUseCase}
+          fixedCosts={fixedCosts}
+          fixedCostsLoading={fixedCostsLoading}
+          fixedCostsError={fixedCostsError}
+          onReloadFixedCosts={loadFixedCosts}
+          shippingUseCase={shippingUseCase}
+          onSaved={handleChannelSaved}
+        />
+      ) : (
+        <DataCard
+          key={channel.id}
+          title={channelTitle(channel)}
+          trailing={channelStatusChip(channel)}
+          body={
+            <div className="text-sm text-gray-500">
+              <p>별칭: {channel.accountAlias || '-'}</p>
+              <p>벤더 ID: {channel.vendorId || '-'}</p>
+              {channel.elevenstKeyRenewalNeeded && (
+                <p className="text-xs text-amber-800">11번가 키가 곧 멈춥니다 — 셀러오피스 API 관리에서 갱신하세요</p>
+              )}
+              {channel.lotteonKeyRenewalNeeded && (
+                <p className="text-xs text-amber-800">롯데ON 키 만료가 다가옵니다 — 판매자센터에서 새 키를 받아 넣으세요</p>
+              )}
+            </div>
+          }
+          extraFields={[{ label: 'Access Key', value: channel.accessKey || '-' }]}
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => guard.requestEdit({ kind: 'channel', id: channel.id })}
+                className="px-2 py-0.5 text-xs border border-gray-300 rounded text-gray-700 hover:bg-gray-100"
+              >
+                수정
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteChannel(channel)}
+                className="px-2 py-0.5 text-xs border border-gray-300 rounded text-red-600 hover:bg-red-50"
+              >
+                삭제
+              </button>
+            </>
+          }
+        />
+      ),
+    );
 
   return (
     <div className="bg-gray-50 px-6 py-4 border-t border-gray-200">
@@ -238,7 +277,7 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
         </button>
       </div>
 
-      {isLoading ? (
+      {isLoading && channels.length === 0 ? (
         <div className="space-y-2">
           {[...Array(2)].map((_, i) => (
             <div key={i} className="h-10 bg-gray-200 rounded animate-pulse" />
@@ -253,55 +292,7 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
           등록된 판매채널이 없습니다.
         </div>
       ) : (
-        <DataCardSwitch placement="nested" renderCards={renderCards} className="bg-white rounded-md border border-gray-200 list-table-scroll">
-          <table className="w-full">
-            <thead className="bg-gray-100 border-b border-gray-200">
-              <tr>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-700">플랫폼</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-700">계정 별칭</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-700">벤더 ID</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-700">Access Key</th>
-                <th className="px-4 py-2 text-left text-xs font-semibold text-gray-700">상태</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {channels.map((channel) => (
-                <tr
-                  key={channel.id}
-                  onClick={() => setSelectedChannel(channel)}
-                  className="cursor-pointer hover:bg-gray-50 transition-colors"
-                >
-                  <td className="px-4 py-2 text-sm text-gray-700">{platformDisplayName(channel.platform)}</td>
-                  <td className="px-4 py-2 text-sm text-gray-700">{channel.accountAlias || '-'}</td>
-                  <td className="px-4 py-2 text-sm text-gray-700">{channel.vendorId || '-'}</td>
-                  <td className="px-4 py-2 text-sm text-gray-700">{channel.accessKey || '-'}</td>
-                  <td className="px-4 py-2 text-sm">
-                    <span
-                      className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
-                        channel.isActive
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {channel.isActive ? '활성' : '비활성'}
-                    </span>
-                    {/* FEATURE_2610_13 / D88: the server says the 11st key went unused for over 150 days. */}
-                    {channel.elevenstKeyRenewalNeeded && (
-                      <p className="mt-1 text-xs text-amber-700">
-                        11번가 키가 곧 멈춥니다 — 셀러오피스 API 관리에서 갱신하세요
-                      </p>
-                    )}
-                    {channel.lotteonKeyRenewalNeeded && (
-                      <p className="mt-1 text-xs text-amber-700">
-                        롯데ON 키 만료가 다가옵니다 — 판매자센터에서 새 키를 받아 넣으세요
-                      </p>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DataCardSwitch>
+        <DataCardList placement="nested">{renderCards()}</DataCardList>
       )}
 
       <CreateChannelModal
@@ -313,36 +304,7 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
         thumbTemplates={thumbTemplates}
         detailTemplates={detailTemplates}
         templatesLoading={templatesLoading}
-      />
-
-      <ChannelDetailsModal
-        isOpen={selectedChannel !== null}
-        channel={selectedChannel}
-        sellerName={sellerName}
-        onClose={() => setSelectedChannel(null)}
-        onEditClick={(channel) => setEditChannel(channel)}
-        onDeleteClick={(channel) => setDeleteChannel(channel)}
-        thumbTemplates={thumbTemplates}
-        detailTemplates={detailTemplates}
-        fixedCostUseCase={fixedCostUseCase}
-        shippingUseCase={shippingUseCase}
-      />
-
-      <EditChannelModal
-        isOpen={editChannel !== null}
-        channel={editChannel}
-        sellerName={sellerName}
-        onClose={() => setEditChannel(null)}
-        onSuccess={handleEditSuccess}
-        thumbTemplates={thumbTemplates}
-        detailTemplates={detailTemplates}
-        templatesLoading={templatesLoading}
-        fixedCostUseCase={fixedCostUseCase}
-        fixedCosts={fixedCosts}
-        fixedCostsLoading={fixedCostsLoading}
-        fixedCostsError={fixedCostsError}
-        onReloadFixedCosts={loadFixedCosts}
-        shippingUseCase={shippingUseCase}
+        nested={inModal}
       />
 
       <DeleteChannelConfirmation
@@ -351,6 +313,7 @@ export function SellerChannelSection({ sellerId, sellerName }: SellerChannelSect
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteChannel(null)}
         isLoading={isDeleteLoading}
+        nested={inModal}
       />
     </div>
   );
