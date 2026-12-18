@@ -32,7 +32,7 @@ import {
 import { useCarrierOptions } from '@/presentation/hooks/useCarrierOptions';
 import { EMPTY_FORM, toForm } from '@/domain/entities/CoupangShipping';
 
-/** What the sales channel info and edit modals load for the 「배송」 tab (FEATURE_2610_16 / D22 · D28). */
+/** What the channel edit form (EditChannelModal · ChannelEditCard) loads for the 「배송」 tab (FEATURE_2610_16 / D22 · D28 · FEATURE_2612_11 D16). */
 export interface ChannelShippingData {
   /** Coupang channel default as the edit form shape (`EMPTY_FORM` on an 11st, ESM or LotteON channel). */
   coupang: ShippingConfigRequest;
@@ -135,7 +135,8 @@ interface ChannelShippingSummaryProps {
 }
 
 /**
- * Read-only 「배송」 tab of the sales channel info modal (FEATURE_2610_16 / D21 · D27): the fields the edit tab
+ * Read-only 「배송」 tab of the former sales channel info modal (FEATURE_2612_11 D16 removed it; kept for a later reader)
+ * (FEATURE_2610_16 / D21 · D27): the fields the edit tab
  * shows (`ShippingOverrideFields` / `ElevenstShippingFields` / `EsmShippingFields` / `LotteonShippingFields`,
  * level="account"), in the same
  * order with the same labels, as 「label / value」 rows. A choice shows its option label, an amount `1,000원`, a blank

@@ -2,7 +2,7 @@
 
 export type ChannelTabKey = 'basic' | 'platform' | 'shipping';
 
-/** FEATURE_2610_16 / D20 · D26: the tabs of the sales channel info and edit modals, in this order. */
+/** FEATURE_2610_16 / D20 · D26: the tabs of the channel edit form (modal and card shells, FEATURE_2612_11 D10), in this order. */
 export const CHANNEL_TABS: { key: ChannelTabKey; label: string }[] = [
   { key: 'basic', label: '기본 정보' },
   { key: 'platform', label: '플랫폼 기본값' },
@@ -15,7 +15,7 @@ interface ChannelTabBarProps {
 }
 
 /**
- * Tab bar of ChannelDetailsModal and ChannelEditForm (same look as MasterSectionTabs).
+ * Tab bar of ChannelEditForm (same look as MasterSectionTabs).
  * The panels stay mounted and are hidden with the `hidden` attribute, so unsaved input survives a tab switch.
  */
 export function ChannelTabBar({ active, onSelect }: ChannelTabBarProps) {
