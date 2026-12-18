@@ -1,14 +1,20 @@
 import type {
+  ChannelPauseLine,
+  MasterComponent,
   MasterOptionResponse,
   MasterProductResponse,
   MasterStockMode,
   MasterStockResult,
+  MasterStockState,
+  PausedOptionView,
+  SalePause,
+  StockWarningLine,
 } from '@/domain/entities/MasterProductEntity';
 import { platformName } from '@/config/platforms';
 import axios from 'axios';
 
 /**
- * Master stock helpers (FEATURE_2612_03) — the one place for sold-out state, mode labels and result lines (web).
+ * Master stock helpers (FEATURE_2612_03) — the one place for sold-out state, mode labels, actual stock texts and result lines (FEATURE_2612_03 · 2612_13) (web).
  *
  * **Purpose**: the list badges, the bulk sold-out confirm lines and the result lines of every master stock action.
  * **File**: src/app/dashboard/master-products/masterStock.ts
@@ -46,6 +52,58 @@ export const STOCK_MODE_LONG_LABEL: Record<MasterStockMode, string> = {
   ACTUAL: '실제 재고 모드',
 };
 
+/** FEATURE_2612_13 / D73 · D23: the stored sold-out state of a master. */
+export const STOCK_STATE_LABEL: Record<MasterStockState, string> = {
+  IN_STOCK: '판매 중',
+  PARTIAL: '일부 품절',
+  SOLD_OUT: '품절',
+};
+
+/** FEATURE_2612_13 / T3: the state text of a channel option of an ACTUAL master. */
+export const SALE_PAUSE_LABEL: Record<SalePause, string> = {
+  MASTER_SOLD_OUT: '마스터 품절',
+  CHANNEL: '이 채널 일시 정지',
+};
+
+export const SELLING_LABEL = '판매 중';
+
+/** FEATURE_2612_13 / T11: the stock mode of one component row. */
+export function componentStockModeLabel(c: MasterComponent): string {
+  if (!c.actualStock) return '상시 입고';
+  return c.perSeller ? '실제 재고 · 판매자별' : '실제 재고 · 판매자 통합';
+}
+
+/** FEATURE_2612_13 / T18: the actual stock number text of one component; null when not actual. */
+export function componentStockText(c: MasterComponent): string | null {
+  if (!c.actualStock) return null;
+  if (!c.perSeller) return `${c.unitStock ?? 0}개`;
+  const sellers = c.sellerStocks ?? [];
+  if (sellers.length === 0) return '0개';
+  return sellers.map((s) => `${s.sellerName} ${s.unitStock}개`).join(' · ');
+}
+
+/** FEATURE_2612_13 / T2 · D48: the stock-left warning above a sold-out confirm; null when nothing is left. */
+export function stockWarningText(lines: StockWarningLine[]): string | null {
+  if (lines.length === 0) return null;
+  const parts = lines.map((l) =>
+    l.sellerName ? `${l.productName} (${l.sellerName}) ${l.unitStock}개` : `${l.productName} ${l.unitStock}개`
+  );
+  return `재고가 남아 있습니다 — ${parts.join(' · ')} 그래도 품절할까요?`;
+}
+
+/** FEATURE_2612_13 / T5 · D67: the revive question of a release; null when no channel is paused. */
+export function channelPauseQuestion(lines: ChannelPauseLine[]): string | null {
+  if (lines.length === 0) return null;
+  return `그 전부터 정지돼 있던 판매채널(${lines.map((l) => `${l.sellerName} · ${platformName(l.platform)}`).join(', ')})도 되살릴까요?`;
+}
+
+/** FEATURE_2612_13 / T6 · D66: the resume question after a save raised a product stock. */
+export function pausedOptionsQuestion(options: PausedOptionView[]): string {
+  return `이 물품을 쓰는 옵션 중 정지된 것: ${options
+    .map((o) => [o.masterName, o.sellerName, platformName(o.platform), o.optionName].join(' · '))
+    .join(', ')} — 다시 팔까요?`;
+}
+
 /** Lines of the bulk sold-out confirm dialog — [0] is the summary, then one line per mode present. */
 export function soldOutConfirmLines(masters: MasterProductResponse[]): string[] {
   const optionCount = masters.reduce((sum, m) => sum + m.options.length, 0);
@@ -54,17 +112,24 @@ export function soldOutConfirmLines(masters: MasterProductResponse[]): string[] 
     lines.push('상시 입고 모드 마스터는 [품절 해제] 한 번으로 9999개로 돌아갑니다');
   }
   if (masters.some((m) => m.stockMode === 'ACTUAL')) {
-    lines.push('실제 재고 모드 마스터는 낱개 재고가 0 으로 바뀝니다');
+    lines.push('실제 재고 마스터는 장부 재고는 그대로 두고 마켓에만 0 으로 보냅니다');
   }
   return lines;
 }
 
-/** Lines of the bulk release confirm dialog (FEATURE_2612_04 / D4 · D17) — [0] is the summary. */
-export function releaseConfirmLines(masters: MasterProductResponse[]): string[] {
-  const lines = [`고른 마스터 ${masters.length}개를 9999개로 마켓에 바로 보냅니다`];
-  const actual = masters.filter((m) => m.stockMode === 'ACTUAL').length;
+/**
+ * Lines of the release confirm dialog (FEATURE_2612_13 / T16 · D52) — [0] is the summary.
+ * `turnOffActualProducts` = the D51 ② release: every master counts as ALWAYS_STOCKED.
+ */
+export function releaseConfirmLines(masters: MasterProductResponse[], turnOffActualProducts: boolean): string[] {
+  const lines = [`고른 마스터 ${masters.length}개의 품절을 풀고 마켓에 바로 보냅니다`];
+  const actual = turnOffActualProducts ? 0 : masters.filter((m) => m.stockMode === 'ACTUAL').length;
+  const always = masters.length - actual;
+  if (always > 0) {
+    lines.push(`상시 입고 마스터 ${always}개는 9999개로 나갑니다`);
+  }
   if (actual > 0) {
-    lines.push(`실제 재고 마스터 ${actual}개가 상시 입고로 바뀝니다`);
+    lines.push(`실제 재고 마스터 ${actual}개는 장부 재고로 다시 팝니다`);
   }
   return lines;
 }

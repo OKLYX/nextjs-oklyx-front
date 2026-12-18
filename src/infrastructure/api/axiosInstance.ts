@@ -6,6 +6,7 @@ import { resolveBaseUrl } from '@/infrastructure/api/apiBaseUrl';
 import { useDemoModeStore } from '@/infrastructure/stores/demoModeStore';
 import { DemoModeBlockedError, demoBlockMessage, maskDemoResponse } from '@/infrastructure/api/demoMask';
 import { toast } from '@/infrastructure/stores/toastStore';
+import { salePausePrompt } from '@/infrastructure/stores/salePauseStore';
 
 export const axiosInstance = axios.create({
   baseURL: resolveBaseUrl(),
@@ -47,6 +48,9 @@ function clearAndRedirect() {
 axiosInstance.interceptors.response.use(
   // FEATURE_2612_05 D5~D7 · D13~D20: demo mode masks success bodies only.
   (r) => {
+    // FEATURE_2612_13 / D66: a human save that raised a product stock lists the options still paused.
+    const paused = r.data?.pausedOptions;
+    if (Array.isArray(paused) && paused.length > 0) salePausePrompt.show(paused);
     if (!useDemoModeStore.getState().enabled) return r;
     return { ...r, data: maskDemoResponse(r.data, r.config.url) };
   },
