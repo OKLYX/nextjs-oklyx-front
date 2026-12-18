@@ -9,6 +9,7 @@ interface DeleteChannelConfirmationProps {
   onConfirm: () => Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  nested?: boolean;
 }
 
 /**
@@ -21,6 +22,7 @@ export function DeleteChannelConfirmation({
   onConfirm,
   onCancel,
   isLoading = false,
+  nested = false,
 }: DeleteChannelConfirmationProps) {
   return (
     <ConfirmDialog
@@ -43,6 +45,7 @@ export function DeleteChannelConfirmation({
       onCancel={onCancel}
       isDangerous
       isLoading={isLoading}
+      nested={nested}
     />
   );
 }

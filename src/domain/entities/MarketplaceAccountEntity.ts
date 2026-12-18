@@ -36,7 +36,7 @@ export interface MarketplaceAccount {
 
 // Minimal shape for a template-assignment dropdown option. Both ThumbnailTemplate
 // and DetailTemplateResponse satisfy it structurally, so one type drives both
-// dropdowns and the id -> name lookup in the channel details modal.
+// dropdowns of the channel create / edit forms.
 export interface TemplateOption {
   id: number;
   name: string;

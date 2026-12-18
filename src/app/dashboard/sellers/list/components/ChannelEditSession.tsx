@@ -26,7 +26,7 @@ import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
  * (FEATURE_2612_11 D19).
  * File: src/app/dashboard/sellers/list/components/ChannelEditSession.tsx
  *
- * Used by: `EditChannelModal` (the modal — master detail [배송 설정하기] · seller list channel edit).
+ * Used by: `EditChannelModal` (the modal — master detail [배송 설정하기]) · `ChannelEditCard` (seller detail panel card, FEATURE_2612_11 D10).
  *
  * Save order: channel PATCH → platform defaults PUT → fixed-cost PUT → shipping PUT only when changed. When an
  * 11st, ESM or LotteON shipping save could not re-price some listings, the 「배송 설정 저장」 notice comes first and
