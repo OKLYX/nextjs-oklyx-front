@@ -9,10 +9,14 @@ export interface MasterComponent {
   // Optional: 이 필드를 내려주지 않는 응답/버퍼에서도 타입이 성립해야 한다.
   netContent?: string | null;
   netContentUnit?: string | null; // 저장 단위 코드 G/KG/L/ML (물품 폼의 select value)
-  // FEATURE_2612_03: the component's unit stock (unused by screens in 「상시 입고」 mode) and its unshipped shortage sum.
-  // Optional — `MasterProductCreateForm` builds this type without them.
+  // FEATURE_2612_13: the integrated actual stock of the product; null for per-seller · not actual.
+  // Optional — `MasterProductCreateForm` builds this type without them (also `shortUnits` · `actualStock` · `perSeller` · `sellerStocks`).
   unitStock?: number | null;
   shortUnits?: number;
+  // FEATURE_2612_13: the product's actual stock flag, its per-seller method and the per-seller numbers (D80 ②; empty otherwise).
+  actualStock?: boolean;
+  perSeller?: boolean;
+  sellerStocks?: SellerStockLine[];
 }
 
 // FEATURE_2612_03 / D17: how a master's stock is managed — 「상시 입고」 · 「실제 재고」.
@@ -84,6 +88,8 @@ export interface MasterProductResponse {
   // FEATURE_2612_03: stock management mode and the unshipped shortage sum of the master (0 = none).
   stockMode: MasterStockMode;
   shortageUnits: number;
+  // FEATURE_2612_13 / D73: the stored sold-out state; null = no option.
+  stockState: MasterStockState | null;
 }
 
 // FEATURE_2612_03: one channel option whose stock did not reach the market (the stock stays saved).
@@ -94,7 +100,7 @@ export interface MasterStockFailure {
   message: string | null;
 }
 
-// FEATURE_2612_03: the outcome of one master's sold-out / release / unit-stock / mode change.
+// FEATURE_2612_03: the outcome of one master's sold-out / release / actual stock change.
 export interface MasterStockResult {
   masterId: number;
   masterName: string;
@@ -110,41 +116,132 @@ export interface MasterStockBatchResponse {
   results: MasterStockResult[];
 }
 
-export interface MasterUnitStockLine {
-  productId: number;
-  productName: string | null;
-  unitStock: number | null;
-  balance: number | null; // null when stock linking is off
-}
+// FEATURE_2612_13 / D62 · D63: the sale pause of a channel option of an ACTUAL master.
+export type SalePause = 'MASTER_SOLD_OUT' | 'CHANNEL';
 
-// FEATURE_2612_03: `GET /{id}/unit-stocks`.
-export interface MasterUnitStockResponse {
+// FEATURE_2612_13 / D66: one channel option still paused after a human save raised a product stock.
+export interface PausedOptionView {
+  listingOptionId: number;
   masterId: number;
-  stockMode: MasterStockMode;
-  stockLinked: boolean;
-  components: MasterUnitStockLine[];
+  masterName: string;
+  listingId: number;
+  sellerName: string;
+  platform: string;
+  optionName: string;
+  salePause: SalePause;
 }
 
-export interface MasterUnitInput {
+// FEATURE_2612_13: `POST /sold-out/preview` (E1P) — D48 warnings and D74 related masters.
+export interface SoldOutPreviewResponse {
+  stockWarnings: StockWarningLine[];
+  relatedMasters: RelatedMasterLine[];
+}
+
+// FEATURE_2612_13 / D48: one actual product number above 0 (per seller when per-seller).
+export interface StockWarningLine {
   productId: number;
+  productName: string;
+  sellerName: string | null;
   unitStock: number;
 }
 
-// FEATURE_2612_03: `PUT /{id}/unit-stocks` — every component once; `release` = lift the master sold-out.
-export interface MasterUnitStockRequest {
-  units: MasterUnitInput[];
-  release: boolean;
-}
-
-// FEATURE_2612_03: `PUT /{id}/stock-mode` — `units` is required only when switching a non-sold-out master to ACTUAL.
-export interface MasterStockModeRequest {
+// FEATURE_2612_13 / D74 · D23: another master sharing an actual product.
+export interface RelatedMasterLine {
+  masterId: number;
+  masterName: string;
   stockMode: MasterStockMode;
-  units?: MasterUnitInput[];
+  sharedProductNames: string[];
+  stockState: MasterStockState | null;
 }
 
-// FEATURE_2612_03: `POST /{id}/channels/{listingId}/sold-out/release` — `units` only for a sold-out ACTUAL master.
-export interface MasterChannelReleaseRequest {
-  units?: MasterUnitInput[];
+// FEATURE_2612_13: `POST /sold-out/release/preview` (E2P).
+export interface ReleasePreviewResponse {
+  channelPauses: ChannelPauseLine[];
+}
+
+// FEATURE_2612_13 / D67: a channel holding 「채널 정지」 options.
+export interface ChannelPauseLine {
+  masterId: number;
+  masterName: string;
+  listingId: number;
+  sellerName: string;
+  platform: string;
+}
+
+// FEATURE_2612_13: `POST /api/admin/actual-stock/on/preview` (E8).
+export interface ActualStockOnPreviewResponse {
+  stockLinked: boolean;
+  products: ActualStockProductLine[];
+  masters: ActualStockMasterLine[];
+  sellers: SellerBalanceLine[];
+}
+
+export interface ActualStockProductLine {
+  productId: number;
+  productName: string;
+  actualStock: boolean;
+  perSeller: boolean;
+}
+
+// FEATURE_2612_13 / D30 · D31: a master the turn-on / turn-off changes.
+export interface ActualStockMasterLine {
+  masterId: number;
+  masterName: string;
+  stockMode: MasterStockMode;
+  stockState: MasterStockState | null;
+  becomesAlwaysStocked: boolean;
+}
+
+// FEATURE_2612_13 / D45 · D80 ①: a seller's current ledger balance of one product (negative kept).
+export interface SellerBalanceLine {
+  sellerId: number;
+  sellerName: string;
+  productId: number;
+  onHand: number;
+}
+
+// FEATURE_2612_13: `POST /api/admin/actual-stock/off/preview` (E10).
+export interface ActualStockOffPreviewResponse {
+  masters: ActualStockMasterLine[];
+}
+
+// FEATURE_2612_13: `GET /api/admin/products/{productId}/actual-stock` (E12).
+export interface ProductActualStockResponse {
+  productId: number;
+  productName: string;
+  actualStock: boolean;
+  perSeller: boolean;
+  actualStockSince: string | null;
+  unitStock: number | null;
+  sellerStocks: SellerStockLine[];
+  masters: ActualStockMasterLine[];
+}
+
+// FEATURE_2612_13 / D80 ②: one seller's number of a per-seller product.
+export interface SellerStockLine {
+  sellerId: number;
+  sellerName: string;
+  unitStock: number;
+}
+
+// FEATURE_2612_13: `POST /api/admin/actual-stock/on` (E9) — `counts` only the changed cells of a company without stock linking.
+export interface ActualStockOnRequest {
+  productIds: number[];
+  perSeller: boolean;
+  counts?: ActualStockCount[];
+}
+
+export interface ActualStockCount {
+  productId: number;
+  sellerId: number;
+  quantity: number;
+}
+
+// FEATURE_2612_13: `POST /api/admin/actual-stock/off` (E11) — `releaseMasterId` = the master of D51 ②.
+export interface ActualStockOffRequest {
+  productIds: number[];
+  releaseMasterId?: number | null;
+  reviveChannelPauses?: boolean | null;
 }
 
 /**

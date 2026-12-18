@@ -28,11 +28,14 @@ import type {
   ShippingForceApplyResponse,
   MasterStockBatchResponse,
   MasterStockResult,
-  MasterUnitStockResponse,
-  MasterUnitStockRequest,
-  MasterStockModeRequest,
-  MasterChannelReleaseRequest,
   MasterStockStateCounts,
+  SoldOutPreviewResponse,
+  ReleasePreviewResponse,
+  ActualStockOnPreviewResponse,
+  ActualStockOnRequest,
+  ActualStockOffPreviewResponse,
+  ActualStockOffRequest,
+  ProductActualStockResponse,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -239,29 +242,75 @@ export class MasterProductRepositoryImpl implements MasterProductRepository {
     return response.data.data;
   }
 
-  // FEATURE_2612_03: bulk release of the selected masters (E2).
-  async releaseSoldOut(masterIds: number[]): Promise<MasterStockBatchResponse> {
-    const response = await axiosInstance.post(`${base}/sold-out/release`, { masterIds });
+  // FEATURE_2612_13: D48 warnings and D74 related masters before a sold-out (E1P).
+  async soldOutPreview(masterIds: number[]): Promise<SoldOutPreviewResponse> {
+    const response = await axiosInstance.post(`${base}/sold-out/preview`, { masterIds });
     return response.data.data;
   }
 
-  async getUnitStocks(id: number): Promise<MasterUnitStockResponse> {
-    const response = await axiosInstance.get(`${base}/${id}/unit-stocks`);
+  // FEATURE_2612_03 · 2612_13: bulk release of the selected masters (E2) — `reviveChannelPauses` = D67 [되살리기].
+  async releaseSoldOut(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post(`${base}/sold-out/release`, { masterIds, reviveChannelPauses });
     return response.data.data;
   }
 
-  async saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult> {
-    const response = await axiosInstance.put(`${base}/${id}/unit-stocks`, data);
+  // FEATURE_2612_13: the channels still holding 「채널 정지」 options before a release (E2P).
+  async releasePreview(masterIds: number[]): Promise<ReleasePreviewResponse> {
+    const response = await axiosInstance.post(`${base}/sold-out/release/preview`, { masterIds });
     return response.data.data;
   }
 
-  async changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult> {
-    const response = await axiosInstance.put(`${base}/${id}/stock-mode`, data);
+  // FEATURE_2612_13: channel release / resume, no body (E6).
+  async releaseChannelSoldOut(id: number, listingId: number): Promise<MasterStockResult> {
+    const response = await axiosInstance.post(`${base}/${id}/channels/${listingId}/sold-out/release`);
     return response.data.data;
   }
 
-  async releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult> {
-    const response = await axiosInstance.post(`${base}/${id}/channels/${listingId}/sold-out/release`, data);
+  // FEATURE_2612_13 / D68: pause one channel of an ACTUAL master (E7).
+  async pauseChannel(id: number, listingId: number): Promise<MasterStockResult> {
+    const response = await axiosInstance.post(`${base}/${id}/channels/${listingId}/pause`);
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13: turn-on preview (E8).
+  async actualStockOnPreview(productIds: number[]): Promise<ActualStockOnPreviewResponse> {
+    const response = await axiosInstance.post('/api/admin/actual-stock/on/preview', { productIds });
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13: turn the products' actual stock on (E9).
+  async turnOnActualStock(data: ActualStockOnRequest): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post('/api/admin/actual-stock/on', data);
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13: turn-off preview (E10).
+  async actualStockOffPreview(productIds: number[]): Promise<ActualStockOffPreviewResponse> {
+    const response = await axiosInstance.post('/api/admin/actual-stock/off/preview', { productIds });
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13: turn the products' actual stock off (E11).
+  async turnOffActualStock(data: ActualStockOffRequest): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post('/api/admin/actual-stock/off', data);
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13: one product's actual stock (E12).
+  async getProductActualStock(productId: number): Promise<ProductActualStockResponse> {
+    const response = await axiosInstance.get(`/api/admin/products/${productId}/actual-stock`);
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13 / D26 · D34: switch per-seller ↔ integrated (E13).
+  async changeActualStockMethod(productId: number, perSeller: boolean): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.put(`/api/admin/products/${productId}/actual-stock/method`, { perSeller });
+    return response.data.data;
+  }
+
+  // FEATURE_2612_13 / D66: clear the sale pause of the listed channel options (E14).
+  async clearSalePauses(listingOptionIds: number[]): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post('/api/admin/sale-pauses/clear', { listingOptionIds });
     return response.data.data;
   }
 

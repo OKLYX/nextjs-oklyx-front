@@ -1,6 +1,7 @@
 // Channel registration / approval-sync / 2-layer propagation domain types.
 // SSOT = backend contract (prompt 10/12). All endpoints are /api/admin/** (ADMIN),
 // responses unwrapped from ResponseDTO<T> (response.data.data) in the Impl.
+import type { SalePause } from './MasterProductEntity';
 
 export type ListingStatus = 'DRAFT' | 'SUBMITTED' | 'SELLING' | 'REJECTED' | 'SUSPENDED';
 export type ApprovalStatus = 'APPROVED' | 'NOT_APPROVED';
@@ -344,6 +345,8 @@ export interface ListingOptionSummary {
   auctionSellingPrice?: number | null;
   // FEATURE_2610_26 / D53 ②: origin of `auctionSellingPrice`; null / absent elsewhere.
   auctionPriceSource?: 'AUTO' | 'MANUAL_OVERRIDE' | null;
+  // FEATURE_2612_13 / D62: sale pause of a linked option of an ACTUAL master; null = selling.
+  salePause?: SalePause | null;
 }
 
 export interface ListingOptionsResponse {

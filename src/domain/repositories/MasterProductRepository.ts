@@ -24,11 +24,14 @@ import type {
   ShippingForceApplyResponse,
   MasterStockBatchResponse,
   MasterStockResult,
-  MasterUnitStockResponse,
-  MasterUnitStockRequest,
-  MasterStockModeRequest,
-  MasterChannelReleaseRequest,
   MasterStockStateCounts,
+  SoldOutPreviewResponse,
+  ReleasePreviewResponse,
+  ActualStockOnPreviewResponse,
+  ActualStockOnRequest,
+  ActualStockOffPreviewResponse,
+  ActualStockOffRequest,
+  ProductActualStockResponse,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -83,12 +86,19 @@ export interface MasterProductRepository {
     id: number,
     data?: ShippingForceApplyRequest,
   ): Promise<ShippingForceApplyResponse>;
-  // FEATURE_2612_03: bulk sold-out / release (current page selection) and the per-master stock endpoints.
+  // FEATURE_2612_03 · 2612_13: sold-out / release, channel pause, product actual stock and sale pause endpoints.
   soldOut(masterIds: number[]): Promise<MasterStockBatchResponse>;
-  releaseSoldOut(masterIds: number[]): Promise<MasterStockBatchResponse>;
-  getUnitStocks(id: number): Promise<MasterUnitStockResponse>;
-  saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult>;
-  changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult>;
-  releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult>;
+  soldOutPreview(masterIds: number[]): Promise<SoldOutPreviewResponse>;
+  releaseSoldOut(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse>;
+  releasePreview(masterIds: number[]): Promise<ReleasePreviewResponse>;
+  releaseChannelSoldOut(id: number, listingId: number): Promise<MasterStockResult>;
+  pauseChannel(id: number, listingId: number): Promise<MasterStockResult>;
+  actualStockOnPreview(productIds: number[]): Promise<ActualStockOnPreviewResponse>;
+  turnOnActualStock(data: ActualStockOnRequest): Promise<MasterStockBatchResponse>;
+  actualStockOffPreview(productIds: number[]): Promise<ActualStockOffPreviewResponse>;
+  turnOffActualStock(data: ActualStockOffRequest): Promise<MasterStockBatchResponse>;
+  getProductActualStock(productId: number): Promise<ProductActualStockResponse>;
+  changeActualStockMethod(productId: number, perSeller: boolean): Promise<MasterStockBatchResponse>;
+  clearSalePauses(listingOptionIds: number[]): Promise<MasterStockBatchResponse>;
   getStockStateCounts(search?: string): Promise<MasterStockStateCounts>;
 }

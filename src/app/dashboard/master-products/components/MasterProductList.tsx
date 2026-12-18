@@ -30,15 +30,12 @@ import {
   type MasterListQuery,
   type StockTab,
 } from '../masterListQuery';
-import {
-  isStockStateChanged,
-  releaseConfirmLines,
-  soldOutConfirmLines,
-  STOCK_STATE_CHANGED_MESSAGE,
-} from '../masterStock';
+import { STOCK_STATE_CHANGED_MESSAGE } from '../masterStock';
 import { MasterProductSearchCard } from './MasterProductSearchCard';
 import { MasterStockBadges } from './MasterStockBadges';
 import { MasterStockResultList } from './MasterStockResultList';
+import { SoldOutConfirmDialog } from './SoldOutConfirmDialog';
+import { ReleaseConfirmDialog } from './ReleaseConfirmDialog';
 
 /**
  * 판매상품 마스터 목록(서버 페이징·정렬·검색) + **생성** 모달 진입점 (83B / 111).
@@ -89,7 +86,6 @@ export function MasterProductList() {
   // 확인창 대상. null = 닫힘. busyId 는 기존 것(행 버튼 비활성)을 그대로 쓴다.
   const [deleteTarget, setDeleteTarget] = useState<MasterProductResponse | null>(null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
-  const [stockBusy, setStockBusy] = useState(false);
   const [stockResults, setStockResults] = useState<MasterStockResult[] | null>(null);
   const [soldOutOpen, setSoldOutOpen] = useState(false);
   const [counts, setCounts] = useState<MasterStockStateCounts | null>(null);
@@ -185,46 +181,6 @@ export function MasterProductList() {
 
   const toggleAll = (checked: boolean) => setSelected(checked ? new Set(masters.map((m) => m.id)) : new Set());
 
-  const handleSoldOut = async () => {
-    setStockBusy(true);
-    setError('');
-    try {
-      const res = await useCase.soldOut([...selected]);
-      setStockResults(res.results);
-      setSoldOutOpen(false);
-      reloadCurrent();
-    } catch (e) {
-      setSoldOutOpen(false);
-      setError(extractErrorMessage(e, '품절 처리에 실패했습니다.'));
-    } finally {
-      setStockBusy(false);
-    }
-  };
-
-  // Runs from the release confirm (FEATURE_2612_04 / D17); a 409 opens the reload alert (D25).
-  const handleRelease = async () => {
-    setStockBusy(true);
-    setError('');
-    try {
-      const res = await useCase.releaseSoldOut([...selected]);
-      setStockResults(res.results);
-      setReleaseOpen(false);
-      reloadCurrent();
-    } catch (e) {
-      setReleaseOpen(false);
-      if (isStockStateChanged(e)) {
-        setStaleOpen(true);
-      } else {
-        setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
-      }
-    } finally {
-      setStockBusy(false);
-    }
-  };
-
-  const soldOutLines = soldOutConfirmLines(selectedMasters);
-  const releaseLines = releaseConfirmLines(selectedMasters);
-
   const handleDelete = async () => {
     const target = deleteTarget;
     if (!target) return;
@@ -256,7 +212,7 @@ export function MasterProductList() {
         key={m.id}
         onClick={() => router.push(detailHrefWithReturn(ROUTES.MASTER_PRODUCT_DETAIL(m.id), searchKey))}
         selection={{ checked: selected.has(m.id), onChange: () => toggle(m.id), label: `${m.name} 선택` }}
-        badges={<MasterStockBadges stockMode={m.stockMode} options={m.options} shortageUnits={m.shortageUnits} />}
+        badges={<MasterStockBadges stockMode={m.stockMode} stockState={m.stockState} shortageUnits={m.shortageUnits} />}
         image={
           <div className="h-20 w-20 overflow-hidden rounded bg-gray-100">
             {m.sourceImageUrl ? (
@@ -330,9 +286,9 @@ export function MasterProductList() {
             size="sm"
             variant="danger"
             onClick={() => setSoldOutOpen(true)}
-            disabled={selected.size === 0 || stockBusy}
+            disabled={selected.size === 0}
           >
-            {stockBusy ? <Spinner label="처리 중..." /> : '품절 처리'}
+            품절 처리
           </Button>
         )}
         {stock === 'SOLD_OUT' && (
@@ -340,9 +296,9 @@ export function MasterProductList() {
             size="sm"
             variant="secondary"
             onClick={() => setReleaseOpen(true)}
-            disabled={selected.size === 0 || stockBusy}
+            disabled={selected.size === 0}
           >
-            {stockBusy ? <Spinner label="처리 중..." /> : '품절 해제'}
+            품절 해제
           </Button>
         )}
       </div>
@@ -434,7 +390,7 @@ export function MasterProductList() {
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <span>{m.options.length}</span>
-                        <MasterStockBadges stockMode={m.stockMode} options={m.options} shortageUnits={m.shortageUnits} />
+                        <MasterStockBadges stockMode={m.stockMode} stockState={m.stockState} shortageUnits={m.shortageUnits} />
                       </div>
                     </td>
                     <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
@@ -494,43 +450,42 @@ export function MasterProductList() {
         }
       />
 
-      <ConfirmDialog
+      <SoldOutConfirmDialog
         isOpen={soldOutOpen}
-        title="품절 처리"
-        confirmText="품절 처리"
-        isDangerous
-        isLoading={stockBusy}
-        onConfirm={handleSoldOut}
-        onCancel={() => setSoldOutOpen(false)}
-        message={
-          <div className="space-y-2 text-left">
-            <p>{soldOutLines[0]}</p>
-            <ul className="list-disc pl-5 text-sm text-gray-600">
-              {soldOutLines.slice(1).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        }
+        masters={selectedMasters}
+        showRelated={false}
+        useCase={useCase}
+        onDone={(results) => {
+          setStockResults(results);
+          setSoldOutOpen(false);
+          reloadCurrent();
+        }}
+        onError={(message) => {
+          setSoldOutOpen(false);
+          setError(message);
+        }}
+        onClose={() => setSoldOutOpen(false)}
       />
 
-      <ConfirmDialog
+      <ReleaseConfirmDialog
         isOpen={releaseOpen}
-        title="품절 해제"
-        confirmText="품절 해제"
-        isLoading={stockBusy}
-        onConfirm={handleRelease}
-        onCancel={() => setReleaseOpen(false)}
-        message={
-          <div className="space-y-2 text-left">
-            <p>{releaseLines[0]}</p>
-            <ul className="list-disc pl-5 text-sm text-gray-600">
-              {releaseLines.slice(1).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        }
+        masters={selectedMasters}
+        turnOffActualProducts={false}
+        useCase={useCase}
+        onDone={(results) => {
+          setStockResults(results);
+          setReleaseOpen(false);
+          reloadCurrent();
+        }}
+        onStale={() => {
+          setReleaseOpen(false);
+          setStaleOpen(true);
+        }}
+        onError={(message) => {
+          setReleaseOpen(false);
+          setError(message);
+        }}
+        onClose={() => setReleaseOpen(false)}
       />
 
       <ConfirmDialog
