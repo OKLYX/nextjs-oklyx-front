@@ -18,10 +18,12 @@ import { GetProductUsageUseCase } from '@/application/usecases/GetProductUsageUs
 import { FindProductByBarcodeUseCase } from '@/application/usecases/FindProductByBarcodeUseCase';
 import { MergeProductsUseCase } from '@/application/usecases/MergeProductsUseCase';
 import { ProductImageUseCase } from '@/application/usecases/ProductImageUseCase';
+import { MasterProductUseCase } from '@/application/usecases/MasterProductUseCase';
 import { ProductRepositoryImpl } from '@/infrastructure/repositories/ProductRepositoryImpl';
 import { ProductUsageRepositoryImpl } from '@/infrastructure/repositories/ProductUsageRepositoryImpl';
 import { ProductImageRepositoryImpl } from '@/infrastructure/repositories/ProductImageRepositoryImpl';
 import { ProductMergeRepositoryImpl } from '@/infrastructure/repositories/ProductMergeRepositoryImpl';
+import { MasterProductRepositoryImpl } from '@/infrastructure/repositories/MasterProductRepositoryImpl';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { getProductThumbUrl } from '@/infrastructure/utils/imageUrl';
 import { resolveThumbUrl } from '@/infrastructure/utils/thumbUrl';
@@ -114,6 +116,7 @@ export function ProductMergeContainer({ id }: { id: number }) {
   const usageUseCase = useMemo(() => new GetProductUsageUseCase(new ProductUsageRepositoryImpl()), []);
   const imageUseCase = useMemo(() => new ProductImageUseCase(new ProductImageRepositoryImpl()), []);
   const mergeUseCase = useMemo(() => new MergeProductsUseCase(new ProductMergeRepositoryImpl()), []);
+  const masterUseCase = useMemo(() => new MasterProductUseCase(new MasterProductRepositoryImpl()), []);
 
   // 좌 = 들어올 때의 물품, 우 = 바코드/검색으로 고른 상대 물품.
   const [left, setLeft] = useState<MergeSideData | null>(null);
@@ -147,14 +150,20 @@ export function ProductMergeContainer({ id }: { id: number }) {
   /** 한쪽에 필요한 것 셋(상세·연결 현황·사진)을 한 번에 싣는다. */
   const loadSide = useCallback(
     async (productId: number): Promise<MergeSideData> => {
-      const [product, usage, images] = await Promise.all([
+      const [product, usage, images, res] = await Promise.all([
         detailUseCase.getProduct(productId),
         usageUseCase.execute(productId),
         imageUseCase.list(productId),
+        masterUseCase.getProductActualStock(productId),
       ]);
-      return { product, usage, images: [...images].sort((a, b) => a.sortOrder - b.sortOrder) };
+      return {
+        product,
+        usage,
+        images: [...images].sort((a, b) => a.sortOrder - b.sortOrder),
+        actualStock: res.actualStock,
+      };
     },
-    [detailUseCase, usageUseCase, imageUseCase]
+    [detailUseCase, usageUseCase, imageUseCase, masterUseCase]
   );
 
   const loadLeft = useCallback(async () => {
@@ -296,6 +305,15 @@ export function ProductMergeContainer({ id }: { id: number }) {
 
   const keepData = keepSide === 'left' ? left : right;
   const discardData = keepSide === 'left' ? right : left;
+  const actualInvolved = Boolean(left?.actualStock) || Boolean(right?.actualStock);
+
+  // FEATURE_2612_13 / D76: a locked row must also be sent as moved.
+  useEffect(() => {
+    if (!actualInvolved) return;
+    void (async () => {
+      setTransfer((t) => ({ ...t, stockMovements: true }));
+    })();
+  }, [actualInvolved]);
 
   /**
    * 「사진」을 끄면 버릴 쪽 사진은 대표가 될 수 없다 — 그대로 보내면 서버가 400 을 낸다.
@@ -303,13 +321,14 @@ export function ProductMergeContainer({ id }: { id: number }) {
    */
   const handleTransferChange = useCallback(
     (key: keyof MergeTransferOptions, value: boolean) => {
+      if (key === 'stockMovements' && !value && actualInvolved) return;
       setTransfer((prev) => ({ ...prev, [key]: value }));
       if (key === 'images' && !value && keepData && discardData) {
         const isDiscardImage = discardData.images.some((image) => image.id === representativeImageId);
         if (isDiscardImage) setRepresentativeImageId(keepData.images[0]?.id ?? null);
       }
     },
-    [keepData, discardData, representativeImageId]
+    [keepData, discardData, representativeImageId, actualInvolved]
   );
 
   const keepId = keepData?.product.id ?? null;
@@ -556,6 +575,7 @@ export function ProductMergeContainer({ id }: { id: number }) {
             discardHistory={discardData.usage.history}
             transfer={transfer}
             onChange={handleTransferChange}
+            lockedKeys={actualInvolved ? ['stockMovements'] : []}
             disabled={isMerging}
           />
 
