@@ -25,11 +25,14 @@ import type {
   ShippingForceApplyResponse,
   MasterStockBatchResponse,
   MasterStockResult,
-  MasterUnitStockResponse,
-  MasterUnitStockRequest,
-  MasterStockModeRequest,
-  MasterChannelReleaseRequest,
   MasterStockStateCounts,
+  SoldOutPreviewResponse,
+  ReleasePreviewResponse,
+  ActualStockOnPreviewResponse,
+  ActualStockOnRequest,
+  ActualStockOffPreviewResponse,
+  ActualStockOffRequest,
+  ProductActualStockResponse,
 } from '@/domain/entities/MasterProductEntity';
 import type { OptionCheckSuffixRequest } from '@/domain/entities/OptionCheckSuffix';
 import type { ElevenstNoticePreviewRequest, ElevenstNotification } from '@/domain/entities/ElevenstNotice';
@@ -173,24 +176,52 @@ export class MasterProductUseCase {
     return this.repository.soldOut(masterIds);
   }
 
-  releaseSoldOut(masterIds: number[]): Promise<MasterStockBatchResponse> {
-    return this.repository.releaseSoldOut(masterIds);
+  soldOutPreview(masterIds: number[]): Promise<SoldOutPreviewResponse> {
+    return this.repository.soldOutPreview(masterIds);
   }
 
-  getUnitStocks(id: number): Promise<MasterUnitStockResponse> {
-    return this.repository.getUnitStocks(id);
+  releaseSoldOut(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse> {
+    return this.repository.releaseSoldOut(masterIds, reviveChannelPauses);
   }
 
-  saveUnitStocks(id: number, data: MasterUnitStockRequest): Promise<MasterStockResult> {
-    return this.repository.saveUnitStocks(id, data);
+  releasePreview(masterIds: number[]): Promise<ReleasePreviewResponse> {
+    return this.repository.releasePreview(masterIds);
   }
 
-  changeStockMode(id: number, data: MasterStockModeRequest): Promise<MasterStockResult> {
-    return this.repository.changeStockMode(id, data);
+  releaseChannelSoldOut(id: number, listingId: number): Promise<MasterStockResult> {
+    return this.repository.releaseChannelSoldOut(id, listingId);
   }
 
-  releaseChannelSoldOut(id: number, listingId: number, data: MasterChannelReleaseRequest): Promise<MasterStockResult> {
-    return this.repository.releaseChannelSoldOut(id, listingId, data);
+  pauseChannel(id: number, listingId: number): Promise<MasterStockResult> {
+    return this.repository.pauseChannel(id, listingId);
+  }
+
+  actualStockOnPreview(productIds: number[]): Promise<ActualStockOnPreviewResponse> {
+    return this.repository.actualStockOnPreview(productIds);
+  }
+
+  turnOnActualStock(data: ActualStockOnRequest): Promise<MasterStockBatchResponse> {
+    return this.repository.turnOnActualStock(data);
+  }
+
+  actualStockOffPreview(productIds: number[]): Promise<ActualStockOffPreviewResponse> {
+    return this.repository.actualStockOffPreview(productIds);
+  }
+
+  turnOffActualStock(data: ActualStockOffRequest): Promise<MasterStockBatchResponse> {
+    return this.repository.turnOffActualStock(data);
+  }
+
+  getProductActualStock(productId: number): Promise<ProductActualStockResponse> {
+    return this.repository.getProductActualStock(productId);
+  }
+
+  changeActualStockMethod(productId: number, perSeller: boolean): Promise<MasterStockBatchResponse> {
+    return this.repository.changeActualStockMethod(productId, perSeller);
+  }
+
+  clearSalePauses(listingOptionIds: number[]): Promise<MasterStockBatchResponse> {
+    return this.repository.clearSalePauses(listingOptionIds);
   }
 
   getStockStateCounts(search?: string): Promise<MasterStockStateCounts> {

@@ -50,6 +50,8 @@ export interface MergeSideData {
   product: Product;
   usage: ProductUsage;
   images: ProductImage[];
+  /** FEATURE_2612_13 / D76: the product is under actual stock. */
+  actualStock: boolean;
 }
 
 /** 비교용 원본 값. 가격·개수는 숫자고 나머지는 문자열이다(서버 컬럼이 VARCHAR). */

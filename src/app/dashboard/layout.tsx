@@ -10,6 +10,7 @@ import { ToolRail } from './components/ToolRail';
 import { ToolPanel } from './components/ToolPanel';
 import { ToastViewport } from '@/presentation/components/ToastViewport';
 import { FillFlowHost } from '@/presentation/components/FillFlowHost';
+import { SalePauseResumeDialog } from '@/presentation/components/SalePauseResumeDialog';
 import { useNavigationStore } from '@/infrastructure/stores/navigationStore';
 import { useToolPanelStore } from '@/infrastructure/stores/toolPanelStore';
 import { useAuthStore } from '@/infrastructure/stores/authStore';
@@ -222,6 +223,7 @@ export default function DashboardLayout({
       <ToastViewport />
       {/* The 「채울까요?」 windows after an intake save (FEATURE_2611_22 D3 ①). 🔴 Mounted here only. */}
       <FillFlowHost />
+      <SalePauseResumeDialog />
     </div>
   );
 }

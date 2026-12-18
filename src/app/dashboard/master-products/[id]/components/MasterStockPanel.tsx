@@ -1,18 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { Button } from '@/presentation/components/ui/Button';
-import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import type { MasterProductUseCase } from '@/application/usecases/MasterProductUseCase';
-import type {
-  MasterProductResponse,
-  MasterStockResult,
-  MasterUnitInput,
-} from '@/domain/entities/MasterProductEntity';
-import { STOCK_MODE_LONG_LABEL, masterSoldOutState, shortageLabel } from '../../masterStock';
+import type { MasterProductResponse, MasterStockResult } from '@/domain/entities/MasterProductEntity';
+import {
+  STOCK_MODE_LONG_LABEL,
+  componentStockModeLabel,
+  componentStockText,
+  shortageLabel,
+} from '../../masterStock';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
-import { UnitStockDialog } from './UnitStockDialog';
+import { ActualStockOnDialog } from '../../components/ActualStockOnDialog';
 
 interface MasterStockPanelProps {
   master: MasterProductResponse;
@@ -20,24 +19,14 @@ interface MasterStockPanelProps {
   onChanged: () => void;
 }
 
-type UnitDialog = 'FIX' | 'TO_ACTUAL' | null;
-type ModeConfirm = 'TO_ACTUAL_SOLD_OUT' | 'TO_ALWAYS' | null;
-
-const CONFIRM_MESSAGE: Record<Exclude<ModeConfirm, null>, string> = {
-  TO_ACTUAL_SOLD_OUT: '품절 중인 마스터라 낱개 재고를 0 으로 두고 실제 재고 모드로 바꿉니다.',
-  TO_ALWAYS: '상시 입고 모드로 바꾸면 품절이 아닌 옵션은 9999개로 바로 마켓에 나갑니다.',
-};
-
-const CONFIRM_TEXT: Record<Exclude<ModeConfirm, null>, string> = {
-  TO_ACTUAL_SOLD_OUT: '실제 재고 모드로 바꾸기',
-  TO_ALWAYS: '상시 입고 모드로 바꾸기',
-};
+/** D28: an ALWAYS_STOCKED master starts with every off product checked; an ACTUAL master with none (D79). */
+const initialChecked = (master: MasterProductResponse): number[] =>
+  master.stockMode === 'ALWAYS_STOCKED' ? master.components.filter((c) => !c.actualStock).map((c) => c.productId) : [];
 
 /**
- * Stock management mode panel of the master detail (FEATURE_2612_03).
+ * Stock panel of the master detail (FEATURE_2612_03 · 2612_13).
  *
- * **Purpose**: shows the mode (「상시 입고」 · 「실제 재고」), the component unit stocks and shortages, and runs
- * the unit stock fix and the mode switch.
+ * **Purpose**: shows each component's stock mode (「실제 재고 · 판매자 통합」 · 「실제 재고 · 판매자별」 · 「상시 입고」), its actual stock and shortage, and turns checked products on (FEATURE_2612_13 / D79 ①).
  * **File**: src/app/dashboard/master-products/[id]/components/MasterStockPanel.tsx
  *
  * **Usage**:
@@ -45,58 +34,27 @@ const CONFIRM_TEXT: Record<Exclude<ModeConfirm, null>, string> = {
  * {master && <MasterStockPanel master={master} useCase={masterUseCase} onChanged={load} />}
  * ```
  *
- * ⚠️ The four mode-switch branches (and what happens to channel stocks) are decided by the server — PLAN §3-5.
- *    The screen only picks the request: a sold-out master switches to ACTUAL without units, otherwise units first.
- * ❌ Do not write channel stocks from the screen here — every change goes through the master stock endpoints.
+ * ⚠️ An actual product has no checkbox and no number input — fixed through the stock ledger, turned off on the product screen (D35 · D39).
+ * ❌ Do not add a master-level stock mode switch (D35).
  */
 export function MasterStockPanel({ master, useCase, onChanged }: MasterStockPanelProps) {
-  const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<MasterStockResult[] | null>(null);
-  const [error, setError] = useState('');
-  const [unitDialog, setUnitDialog] = useState<UnitDialog>(null);
-  const [confirm, setConfirm] = useState<ModeConfirm>(null);
+  const [checkedFor, setCheckedFor] = useState(master.id);
+  const [checked, setChecked] = useState<number[]>(() => initialChecked(master));
+  const [onOpen, setOnOpen] = useState(false);
 
-  const isActual = master.stockMode === 'ACTUAL';
+  // Reset the checks when another master is shown (state adjusted during render).
+  if (checkedFor !== master.id) {
+    setCheckedFor(master.id);
+    setChecked(initialChecked(master));
+  }
 
-  const run = async (call: () => Promise<MasterStockResult>) => {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const res = await call();
-      setResults([res]);
-      setUnitDialog(null);
-      setConfirm(null);
-      onChanged();
-    } catch (e: unknown) {
-      setUnitDialog(null);
-      setConfirm(null);
-      setError(extractErrorMessage(e, '저장에 실패했습니다.'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const offIds = master.components.filter((c) => !c.actualStock).map((c) => c.productId);
+  const checkedIds = checked.filter((id) => offIds.includes(id));
+  const hasActual = master.components.some((c) => c.actualStock);
 
-  const handleToActualClick = () => {
-    if (masterSoldOutState(master.options) === 'SOLD_OUT') setConfirm('TO_ACTUAL_SOLD_OUT');
-    else setUnitDialog('TO_ACTUAL');
-  };
-
-  const handleUnitSubmit = (units: MasterUnitInput[]) => {
-    if (unitDialog === 'FIX') {
-      void run(() => useCase.saveUnitStocks(master.id, { units, release: false }));
-    } else if (unitDialog === 'TO_ACTUAL') {
-      void run(() => useCase.changeStockMode(master.id, { stockMode: 'ACTUAL', units }));
-    }
-  };
-
-  const handleConfirm = () => {
-    if (confirm === 'TO_ACTUAL_SOLD_OUT') {
-      void run(() => useCase.changeStockMode(master.id, { stockMode: 'ACTUAL' }));
-    } else if (confirm === 'TO_ALWAYS') {
-      void run(() => useCase.changeStockMode(master.id, { stockMode: 'ALWAYS_STOCKED' }));
-    }
-  };
+  const toggle = (productId: number, on: boolean) =>
+    setChecked((prev) => (on ? [...prev, productId] : prev.filter((id) => id !== productId)));
 
   return (
     <div className="rounded border border-gray-200 p-3 space-y-2">
@@ -107,55 +65,55 @@ export function MasterStockPanel({ master, useCase, onChanged }: MasterStockPane
       <ul className="space-y-1">
         {master.components.map((c) => {
           const shortage = shortageLabel(c.shortUnits);
-          if (!isActual && shortage === null) return null;
+          const stockText = componentStockText(c);
           return (
-            <li key={c.productId} className="text-sm text-gray-700">
-              {isActual ? `${c.productName} 낱개 ${c.unitStock ?? 0}개` : c.productName}
-              {shortage !== null && <span className="text-red-700"> · {shortage}</span>}
+            <li key={c.productId} className="flex items-center gap-2 text-sm text-gray-700">
+              {!c.actualStock && (
+                <input
+                  type="checkbox"
+                  checked={checkedIds.includes(c.productId)}
+                  onChange={(e) => toggle(c.productId, e.target.checked)}
+                  className="h-4 w-4 accent-blue-600"
+                />
+              )}
+              <span>
+                {c.productName} · {componentStockModeLabel(c)}
+                {stockText !== null && ` ${stockText}`}
+                {shortage !== null && <span className="text-red-700"> · {shortage}</span>}
+              </span>
             </li>
           );
         })}
       </ul>
 
-      {error && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {hasActual && (
+        <div className="text-xs text-gray-500">
+          <p>입출고 화면의 조정으로 고칩니다</p>
+          <p>끄기는 물품 화면에서</p>
+        </div>
+      )}
 
       {results && <MasterStockResultList results={results} onClose={() => setResults(null)} />}
 
-      <div className="flex gap-2 max-md:flex-wrap">
-        {isActual ? (
-          <>
-            <Button size="sm" variant="secondary" onClick={() => setUnitDialog('FIX')} disabled={busy}>
-              낱개 재고 고치기
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setConfirm('TO_ALWAYS')} disabled={busy}>
-              상시 입고 모드로 바꾸기
-            </Button>
-          </>
-        ) : (
-          <Button size="sm" variant="secondary" onClick={handleToActualClick} disabled={busy}>
-            실제 재고 모드로 바꾸기
+      {offIds.length > 0 && (
+        <div className="flex gap-2 max-md:flex-wrap">
+          <Button size="sm" variant="secondary" onClick={() => setOnOpen(true)} disabled={checkedIds.length === 0}>
+            실제 재고로 관리
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
-      <UnitStockDialog
-        isOpen={unitDialog !== null}
-        masterId={master.id}
+      <ActualStockOnDialog
+        isOpen={onOpen}
+        productIds={checkedIds}
+        currentMasterId={master.id}
         useCase={useCase}
-        submitLabel={unitDialog === 'TO_ACTUAL' ? '실제 재고 모드로 바꾸기' : '저장'}
-        busy={busy}
-        onSubmit={handleUnitSubmit}
-        onClose={() => setUnitDialog(null)}
-      />
-
-      <ConfirmDialog
-        isOpen={confirm !== null}
-        title="재고 관리 방식"
-        message={confirm ? CONFIRM_MESSAGE[confirm] : ''}
-        confirmText={confirm ? CONFIRM_TEXT[confirm] : undefined}
-        isLoading={busy}
-        onConfirm={handleConfirm}
-        onCancel={() => setConfirm(null)}
+        onDone={(res) => {
+          setResults(res);
+          setOnOpen(false);
+          onChanged();
+        }}
+        onClose={() => setOnOpen(false)}
       />
     </div>
   );

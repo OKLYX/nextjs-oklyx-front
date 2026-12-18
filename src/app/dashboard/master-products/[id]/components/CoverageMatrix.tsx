@@ -47,9 +47,7 @@ import type {
   MasterOptionResponse,
   MasterPlatformCategory,
   MasterProductResponse,
-  MasterStockMode,
   MasterStockResult,
-  MasterUnitInput,
 } from '@/domain/entities/MasterProductEntity';
 import type { CarrierRate } from '@/domain/entities/CarrierRateEntity';
 import type { Package } from '@/domain/entities/PackageEntity';
@@ -114,11 +112,12 @@ import {
 } from './BulkApprovalRefreshDialog';
 import { MARKET_OPTION_LOCK_REASON } from './ListingDetailPanel';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
-import { isStockStateChanged, masterSoldOutState, soldOutConfirmLines, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
+import { isStockStateChanged, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
 import { MasterStockPanel } from './MasterStockPanel';
-import { UnitStockDialog } from './UnitStockDialog';
-import { ReleaseModeDialog } from './ReleaseModeDialog';
+import { ReleaseModeDialog, type ReleaseModeChoice } from './ReleaseModeDialog';
+import { SoldOutConfirmDialog } from '../../components/SoldOutConfirmDialog';
+import { ReleaseConfirmDialog } from '../../components/ReleaseConfirmDialog';
 import { Button } from '@/presentation/components/ui/Button';
 import { platformDisplayName, platformName } from '@/config/platforms';
 import { ELEVENST_KEYS } from '@/domain/entities/ElevenstShipping';
@@ -460,7 +459,8 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   const [stockBusy, setStockBusy] = useState(false);
   const [stockResults, setStockResults] = useState<MasterStockResult[] | null>(null);
   const [soldOutOpen, setSoldOutOpen] = useState(false);
-  const [releaseUnitsOpen, setReleaseUnitsOpen] = useState(false);
+  const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false);
+  const [releaseTurnOff, setReleaseTurnOff] = useState(false);
   const [releaseModeOpen, setReleaseModeOpen] = useState(false);
   const [staleOpen, setStaleOpen] = useState(false);
 
@@ -1215,31 +1215,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
     }
   };
 
-  // FEATURE_2612_03: sold-out of this master (confirm dialog first). Re-entry guard is ours (ConfirmDialog is declarative).
-  const handleSoldOut = async () => {
-    if (stockBusy) return;
-    setStockBusy(true);
-    setError('');
-    try {
-      const res = await masterUseCase.soldOut([masterId]);
-      setStockResults(res.results);
-      setSoldOutOpen(false);
-      void load();
-    } catch (e: unknown) {
-      setSoldOutOpen(false);
-      setError(extractErrorMessage(e, '품절 처리에 실패했습니다.'));
-    } finally {
-      setStockBusy(false);
-    }
-  };
-
-  // FEATURE_2612_04 / D6: the release asks for the stock mode first — 「상시 입고」 = E2, 「실제 재고」 = unit stocks then E4 with release (D14).
+  // FEATURE_2612_13 / D51 · R16: an ALWAYS_STOCKED master releases at once (E2); an ACTUAL master picks 「실제 재고」 (E2) or 「상시 입고」 (turn its actual products off, E11).
   const handleReleaseAlways = async () => {
     if (master === null || stockBusy) return;
     setStockBusy(true);
     setError('');
     try {
-      const res = await masterUseCase.releaseSoldOut([masterId]);
+      const res = await masterUseCase.releaseSoldOut([masterId], false);
       setStockResults(res.results);
       void load();
     } catch (e: unknown) {
@@ -1250,32 +1232,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
     }
   };
 
-  const handlePickReleaseMode = (mode: MasterStockMode) => {
+  const handlePickReleaseMode = (choice: ReleaseModeChoice) => {
     setReleaseModeOpen(false);
-    if (mode === 'ALWAYS_STOCKED') void handleReleaseAlways();
-    else setReleaseUnitsOpen(true);
+    setReleaseTurnOff(choice === 'TURN_OFF');
+    setReleaseConfirmOpen(true);
   };
 
-  const handleReleaseWithUnits = async (units: MasterUnitInput[]) => {
-    if (stockBusy) return;
-    setStockBusy(true);
-    setError('');
-    try {
-      const res = await masterUseCase.saveUnitStocks(masterId, { units, release: true });
-      setStockResults([res]);
-      setReleaseUnitsOpen(false);
-      void load();
-    } catch (e: unknown) {
-      setReleaseUnitsOpen(false);
-      if (isStockStateChanged(e)) setStaleOpen(true);
-      else setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
-    } finally {
-      setStockBusy(false);
-    }
-  };
-
-  const soldOutLines = master ? soldOutConfirmLines([master]) : [];
-  const masterSoldOut = master !== null && masterSoldOutState(master.options) === 'SOLD_OUT';
+  const masterSoldOut = master !== null && master.stockState === 'SOLD_OUT';
 
   // Channel shipping override saved (75): patch just this cell's generated data in
   // place (holds the new shippingOverride) — no full reload, so thumbnails don't reflash.
@@ -1409,7 +1372,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
             )}
             <button
               type="button"
-              onClick={masterSoldOut ? () => setReleaseModeOpen(true) : () => setSoldOutOpen(true)}
+              onClick={
+                masterSoldOut
+                  ? master.stockMode === 'ALWAYS_STOCKED'
+                    ? () => void handleReleaseAlways()
+                    : () => setReleaseModeOpen(true)
+                  : () => setSoldOutOpen(true)
+              }
               disabled={master === null || stockBusy || busy}
               title={master === null ? '마스터를 불러오는 중입니다' : undefined}
               className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
@@ -1586,41 +1555,48 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         }
       />
 
-      <ConfirmDialog
+      <SoldOutConfirmDialog
         isOpen={soldOutOpen}
-        title="품절 처리"
-        confirmText="품절 처리"
-        isDangerous
-        isLoading={stockBusy}
-        onConfirm={handleSoldOut}
-        onCancel={() => setSoldOutOpen(false)}
-        message={
-          <div className="space-y-2 text-left">
-            <p>{soldOutLines[0]}</p>
-            <ul className="list-disc pl-5 text-sm text-gray-600">
-              {soldOutLines.slice(1).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        }
+        masters={master ? [master] : []}
+        showRelated
+        useCase={masterUseCase}
+        onDone={(results) => {
+          setStockResults(results);
+          setSoldOutOpen(false);
+          void load();
+        }}
+        onError={(message) => {
+          setSoldOutOpen(false);
+          setError(message);
+        }}
+        onClose={() => setSoldOutOpen(false)}
       />
 
       <ReleaseModeDialog
         isOpen={releaseModeOpen}
-        currentMode={master?.stockMode ?? 'ALWAYS_STOCKED'}
         onPick={handlePickReleaseMode}
         onClose={() => setReleaseModeOpen(false)}
       />
 
-      <UnitStockDialog
-        isOpen={releaseUnitsOpen}
-        masterId={masterId}
+      <ReleaseConfirmDialog
+        isOpen={releaseConfirmOpen}
+        masters={master ? [master] : []}
+        turnOffActualProducts={releaseTurnOff}
         useCase={masterUseCase}
-        submitLabel="품절 해제"
-        busy={stockBusy}
-        onSubmit={handleReleaseWithUnits}
-        onClose={() => setReleaseUnitsOpen(false)}
+        onDone={(results) => {
+          setStockResults(results);
+          setReleaseConfirmOpen(false);
+          void load();
+        }}
+        onStale={() => {
+          setReleaseConfirmOpen(false);
+          setStaleOpen(true);
+        }}
+        onError={(message) => {
+          setReleaseConfirmOpen(false);
+          setError(message);
+        }}
+        onClose={() => setReleaseConfirmOpen(false)}
       />
 
       <ConfirmDialog
