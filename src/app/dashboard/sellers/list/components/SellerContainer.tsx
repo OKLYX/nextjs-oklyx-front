@@ -8,12 +8,16 @@ import type { CreateSellerRequest } from '@/application/dto/SellerDTOs';
 import { PageContainer } from '@/presentation/components/PageContainer';
 import { toast } from '@/infrastructure/stores/toastStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { useIsMobile } from '@/presentation/hooks/useIsMobile';
+import { Card } from '@/presentation/components/ui/Card';
+import { StateBlock } from '@/presentation/components/ui/StateBlock';
+import { Modal } from '@/presentation/components/ui/Modal';
 import { SellerSearchCard } from './SellerSearchCard';
 import { SellerTable } from './SellerTable';
 import { CreateSellerModal } from './CreateSellerModal';
-import { SellerDetailsModal } from './SellerDetailsModal';
-import { EditSellerModal } from './EditSellerModal';
 import { DeleteSellerConfirmation } from './DeleteSellerConfirmation';
+import { SellerDetailPanel } from './SellerDetailPanel';
+import { SellerEditGuardContext, SellerEditLeaveDialog, useSellerEditGuard } from './SellerEditGuard';
 
 export function SellerContainer() {
   const [searchName, setSearchName] = useState('');
@@ -25,32 +29,40 @@ export function SellerContainer() {
   const [totalPages, setTotalPages] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isModalLoading, setIsModalLoading] = useState(false);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [selectedSellerId, setSelectedSellerId] = useState<number | null>(null);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDeleteLoading, setIsDeleteLoading] = useState(false);
+  const isMobile = useIsMobile();
+  const guard = useSellerEditGuard();
 
   const sellerUseCase = useMemo(() => {
     const repository = new SellerRepositoryImpl();
     return new SellerUseCase(repository);
   }, []);
 
-  const handleSearch = async () => {
+  const reloadSellers = async (nextSelectedId: number | null): Promise<void> => {
     try {
       setIsLoading(true);
       setError('');
-      setCurrentPage(0);
       const result = await sellerUseCase.getAll();
       setSellers(result);
       setTotalPages(1);
       setHasSearched(true);
+      setSelectedSellerId(
+        nextSelectedId !== null && result.some((s) => s.id === nextSelectedId) ? nextSelectedId : null,
+      );
     } catch {
       setError('판매자 조회에 실패했습니다. 다시 시도해주세요.');
       setSellers([]);
+      setSelectedSellerId(null);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleSearch = async () => {
+    setCurrentPage(0);
+    await reloadSellers(selectedSellerId);
   };
 
   const handlePageChange = async (page: number) => {
@@ -71,10 +83,9 @@ export function SellerContainer() {
   const handleCreateSubmit = async (data: CreateSellerRequest) => {
     try {
       setIsModalLoading(true);
-      await sellerUseCase.create(data);
+      const created = await sellerUseCase.create(data);
       setIsCreateModalOpen(false);
-      setHasSearched(false);
-      setSellers([]);
+      await reloadSellers(created.id);
     } catch (err) {
       throw err;
     } finally {
@@ -83,31 +94,13 @@ export function SellerContainer() {
   };
 
   const handleRowClick = (sellerId: number) => {
-    setSelectedSellerId(sellerId);
-    setIsDetailsModalOpen(true);
+    if (sellerId === selectedSellerId) return;
+    guard.requestLeave(() => setSelectedSellerId(sellerId), true);
   };
 
-  const handleCloseDetailsModal = () => {
-    setIsDetailsModalOpen(false);
+  const handleClosePopup = () => {
+    guard.endEdit();
     setSelectedSellerId(null);
-  };
-
-  const handleEditClick = (sellerId: number) => {
-    setSelectedSellerId(sellerId);
-    setIsEditModalOpen(true);
-  };
-
-  const handleDeleteClick = (sellerId: number) => {
-    setSelectedSellerId(sellerId);
-    setIsDeleteDialogOpen(true);
-  };
-
-  const handleEditSuccess = async () => {
-    setIsEditModalOpen(false);
-    setIsDetailsModalOpen(false);
-    setSelectedSellerId(null);
-    setHasSearched(false);
-    setSellers([]);
   };
 
   const handleDeleteConfirm = async () => {
@@ -116,12 +109,11 @@ export function SellerContainer() {
       setIsDeleteLoading(true);
       await sellerUseCase.delete(selectedSellerId);
       setIsDeleteDialogOpen(false);
-      setIsDetailsModalOpen(false);
-      setSelectedSellerId(null);
-      setHasSearched(false);
-      setSellers([]);
+      guard.endEdit();
+      await reloadSellers(null);
     } catch (e) {
       toast.error(extractErrorMessage(e, '판매자를 삭제하지 못했습니다.'));
+    } finally {
       setIsDeleteLoading(false);
     }
   };
@@ -133,87 +125,166 @@ export function SellerContainer() {
 
   return (
     <PageContainer title="판매자 검색">
+      <SellerEditGuardContext.Provider value={guard}>
         <SellerSearchCard
           searchName={searchName}
           onSearchChange={setSearchName}
-          onSearch={handleSearch}
+          onSearch={() => guard.requestLeave(() => void handleSearch(), false)}
           isLoading={isLoading}
           resultCount={sellers.length}
-          onCreateClick={() => setIsCreateModalOpen(true)}
+          onCreateClick={() => guard.requestLeave(() => setIsCreateModalOpen(true), true)}
         />
 
-        <SellerTable
-          sellers={sellers}
-          isLoading={isLoading}
-          error={error}
-          hasSearched={hasSearched}
-          onRowClick={handleRowClick}
-        />
+        {isMobile ? (
+          <>
+            <SellerTable
+              sellers={sellers}
+              isLoading={isLoading}
+              error={error}
+              hasSearched={hasSearched}
+              onRowClick={handleRowClick}
+              selectedSellerId={selectedSellerId}
+            />
 
-        {hasSearched && sellers.length > 0 && totalPages > 1 && (
-          <div className="bg-white rounded-lg shadow px-6 py-4 flex items-center justify-center gap-2 max-md:flex-wrap">
-            <button
-              onClick={() => handlePageChange(Math.max(0, currentPage - 1))}
-              disabled={currentPage === 0 || isLoading}
-              className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
+            {hasSearched && sellers.length > 0 && totalPages > 1 && (
+              <div className="bg-white rounded-lg shadow px-6 py-4 flex items-center justify-center gap-2 max-md:flex-wrap">
+                <button
+                  onClick={() => handlePageChange(Math.max(0, currentPage - 1))}
+                  disabled={currentPage === 0 || isLoading}
+                  className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
+                >
+                  ← 이전
+                </button>
+
+                {[...Array(totalPages)].map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handlePageChange(i)}
+                    disabled={isLoading}
+                    className={`px-2 py-1 text-sm rounded transition-colors ${
+                      currentPage === i
+                        ? 'bg-blue-600 text-white'
+                        : 'text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed'
+                    }`}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+
+                <button
+                  onClick={() => handlePageChange(Math.min(totalPages - 1, currentPage + 1))}
+                  disabled={currentPage === totalPages - 1 || isLoading}
+                  className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
+                >
+                  다음 →
+                </button>
+              </div>
+            )}
+
+            <Modal
+              isOpen={selectedSellerId !== null}
+              onClose={handleClosePopup}
+              title="판매자 정보"
+              disableAutoDirtyCheck
+              isDirty={guard.hasUnsavedChanges}
             >
-              ← 이전
-            </button>
+              {selectedSellerId !== null && (
+                <SellerDetailPanel
+                  key={selectedSellerId}
+                  sellerId={selectedSellerId}
+                  showPaymentCards={sellers.length !== 1}
+                  inModal={isMobile}
+                  onSaved={() => reloadSellers(selectedSellerId)}
+                  onDeleteClick={() => setIsDeleteDialogOpen(true)}
+                />
+              )}
+            </Modal>
+          </>
+        ) : (
+          // Wide screen (FEATURE_2612_11 D3 · D7): the seller list on the left, the selected seller's details on the right.
+          <div className="grid grid-cols-2 gap-6 items-start">
+            <div className="min-w-0 space-y-6">
+              <SellerTable
+                sellers={sellers}
+                isLoading={isLoading}
+                error={error}
+                hasSearched={hasSearched}
+                onRowClick={handleRowClick}
+                selectedSellerId={selectedSellerId}
+              />
 
-            {[...Array(totalPages)].map((_, i) => (
-              <button
-                key={i}
-                onClick={() => handlePageChange(i)}
-                disabled={isLoading}
-                className={`px-2 py-1 text-sm rounded transition-colors ${
-                  currentPage === i
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed'
-                }`}
-              >
-                {i + 1}
-              </button>
-            ))}
+              {hasSearched && sellers.length > 0 && totalPages > 1 && (
+                <div className="bg-white rounded-lg shadow px-6 py-4 flex items-center justify-center gap-2 max-md:flex-wrap">
+                  <button
+                    onClick={() => handlePageChange(Math.max(0, currentPage - 1))}
+                    disabled={currentPage === 0 || isLoading}
+                    className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
+                  >
+                    ← 이전
+                  </button>
 
-            <button
-              onClick={() => handlePageChange(Math.min(totalPages - 1, currentPage + 1))}
-              disabled={currentPage === totalPages - 1 || isLoading}
-              className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
-            >
-              다음 →
-            </button>
+                  {[...Array(totalPages)].map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => handlePageChange(i)}
+                      disabled={isLoading}
+                      className={`px-2 py-1 text-sm rounded transition-colors ${
+                        currentPage === i
+                          ? 'bg-blue-600 text-white'
+                          : 'text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed'
+                      }`}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+
+                  <button
+                    onClick={() => handlePageChange(Math.min(totalPages - 1, currentPage + 1))}
+                    disabled={currentPage === totalPages - 1 || isLoading}
+                    className="px-3 py-1 border border-gray-300 rounded hover:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
+                  >
+                    다음 →
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              {selectedSellerId === null ? (
+                <Card padded={false}>
+                  <StateBlock variant="empty" message="왼쪽에서 판매자를 고르세요" />
+                </Card>
+              ) : (
+                <SellerDetailPanel
+                  key={selectedSellerId}
+                  sellerId={selectedSellerId}
+                  showPaymentCards={sellers.length !== 1}
+                  inModal={isMobile}
+                  onSaved={() => reloadSellers(selectedSellerId)}
+                  onDeleteClick={() => setIsDeleteDialogOpen(true)}
+                />
+              )}
+            </div>
           </div>
         )}
 
-      <CreateSellerModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSubmit={handleCreateSubmit}
-        isLoading={isModalLoading}
-      />
+        <CreateSellerModal
+          isOpen={isCreateModalOpen}
+          onClose={() => setIsCreateModalOpen(false)}
+          onSubmit={handleCreateSubmit}
+          isLoading={isModalLoading}
+        />
 
-      <SellerDetailsModal
-        isOpen={isDetailsModalOpen}
-        sellerId={selectedSellerId}
-        onClose={handleCloseDetailsModal}
-        onEditClick={handleEditClick}
-        onDeleteClick={handleDeleteClick}
-      />
+        <DeleteSellerConfirmation
+          isOpen={isDeleteDialogOpen}
+          sellerName={getSelectedSellerName()}
+          onConfirm={handleDeleteConfirm}
+          onCancel={() => setIsDeleteDialogOpen(false)}
+          isLoading={isDeleteLoading}
+          nested={isMobile}
+        />
 
-      <EditSellerModal
-        isOpen={isEditModalOpen}
-        sellerId={selectedSellerId}
-        onClose={() => setIsEditModalOpen(false)}
-        onSuccess={handleEditSuccess}
-      />
-
-      <DeleteSellerConfirmation
-        isOpen={isDeleteDialogOpen}
-        sellerName={getSelectedSellerName()}
-        onConfirm={handleDeleteConfirm}
-        onCancel={() => setIsDeleteDialogOpen(false)}
-        isLoading={isDeleteLoading}
-      />
+        <SellerEditLeaveDialog guard={guard} nested={isMobile} />
+      </SellerEditGuardContext.Provider>
     </PageContainer>
   );
 }
