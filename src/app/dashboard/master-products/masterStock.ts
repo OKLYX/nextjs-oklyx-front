@@ -222,3 +222,6 @@ export function orderCancelSoldOutResultLines(results: MasterStockResult[]): Mas
   });
   return lines;
 }
+
+/** FEATURE_2612_12 / D30 · T7: the tag on a master detail account row with a seller cancel the order sync has not read yet. */
+export const ORDER_CANCEL_REQUESTED_TAG = '주문 취소 요청 완료';
