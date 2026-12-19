@@ -26,13 +26,18 @@ interface SoldOutConfirmDialogProps {
   onDone: (results: MasterStockResult[]) => void;
   onError: (message: string) => void;
   onClose: () => void;
+  /** FEATURE_2612_12 / D3 · D28: the question line on top; set = opened from the order detail (the buttons stay 「취소」 · 「품절 처리」). */
+  question?: string;
+  /** Set when opened over another modal (the order detail). */
+  nested?: boolean;
 }
 
 /**
- * The sold-out confirm of the master detail header and the list bulk button (FEATURE_2612_13 / D48 · D74 · D22).
+ * The sold-out confirm of the master detail header, the list bulk button and the order detail after a sold-out cancel (FEATURE_2612_13 / D48 · D74 · D22 · FEATURE_2612_12 / D28).
  *
  * **Purpose**: warns about the actual stock still left (D48), lists the other masters sharing an actual product with a
- * check each (D74 — detail header only) and runs the sold-out of the given masters plus the checked ones (E1).
+ * check each (D74 — the detail header and the order detail after a sold-out cancel, FEATURE_2612_12 / D28) and runs the
+ * sold-out of the given masters plus the checked ones (E1).
  * **File**: src/app/dashboard/master-products/components/SoldOutConfirmDialog.tsx
  *
  * **Usage**:
@@ -44,6 +49,7 @@ interface SoldOutConfirmDialogProps {
  * ⚠️ The preview (E1P) loads on open and again whenever the checked related masters change — only the warning is
  *    replaced then; the related list stays the first one.
  * ⚠️ The list bulk button passes `showRelated={false}` (D22).
+ * ⚠️ The order detail passes `question` and `nested` (FEATURE_2612_12 / D3 · D28).
  * ❌ Do not build the texts here — they come from masterStock.ts.
  */
 export function SoldOutConfirmDialog({
@@ -54,6 +60,8 @@ export function SoldOutConfirmDialog({
   onDone,
   onError,
   onClose,
+  question,
+  nested = false,
 }: SoldOutConfirmDialogProps) {
   const [warnings, setWarnings] = useState<StockWarningLine[]>([]);
   const [related, setRelated] = useState<RelatedMasterLine[] | null>(null);
@@ -125,10 +133,12 @@ export function SoldOutConfirmDialog({
       confirmText="품절 처리"
       isDangerous
       isLoading={busy}
+      nested={nested}
       onConfirm={() => void handleConfirm()}
       onCancel={close}
       message={
         <div className="space-y-2 text-left">
+          {question !== undefined && <p className="font-medium text-gray-900">{question}</p>}
           {loadError && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{loadError}</p>}
           {warning && <p className="text-sm text-red-700">{warning}</p>}
           <p>{lines[0]}</p>

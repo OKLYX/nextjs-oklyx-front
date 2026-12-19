@@ -126,6 +126,8 @@ export interface OrderLineMaster {
   products: OrderLineProduct[];
   /** `UNMAPPED_OPTION` · `NO_MASTER_OPTION` · `EMPTY_BOM`, null = linked */
   unexpandedReason: string | null;
+  /** The master's stored sold-out state `IN_STOCK` · `PARTIAL` · `SOLD_OUT` — null when the line is not linked (FEATURE_2612_12 / D5 · D27). */
+  masterStockState: string | null;
 }
 
 /** One component product: quantity = per-set quantity × the line's purchasable quantity (FEATURE_2611_15 / D4 · D18). */
@@ -382,6 +384,12 @@ export const SHIPPED_STATUSES = ['SHIPPED', 'DELIVERING', 'DELIVERED'] as const;
 export function isAlreadyShipped(status: string): boolean {
   return (SHIPPED_STATUSES as readonly string[]).includes(status);
 }
+
+const SOLD_OUT_CANCEL_REASONS: Record<string, readonly string[]> = { COUPANG: ['OUT_OF_STOCK'], ELEVENST: ['08', '09'], LOTTEON: ['111'] };
+
+/** R1: the four sold-out cancel reasons that ask the master sold-out afterwards (FEATURE_2612_12 / D2) — the codes the server's reason lists send. */
+export const isSoldOutCancelReason = (platform: string, reasonCode: string): boolean =>
+  SOLD_OUT_CANCEL_REASONS[platform]?.includes(reasonCode) ?? false;
 
 // Filter key for fully-canceled orders. 서버가 전량취소를 status = 'CANCELLED' 로 표현하므로
 // (PLAN 2609_26 D26) 이 값은 실제 상태값이고, 필터는 status 비교 하나로 끝난다.

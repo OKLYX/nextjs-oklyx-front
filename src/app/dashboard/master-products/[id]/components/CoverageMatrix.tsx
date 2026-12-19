@@ -112,11 +112,13 @@ import {
 } from './BulkApprovalRefreshDialog';
 import { MARKET_OPTION_LOCK_REASON } from './ListingDetailPanel';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
-import { isStockStateChanged, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
+import { isStockStateChanged, ORDER_CANCEL_REQUESTED_TAG, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
 import { MasterStockPanel } from './MasterStockPanel';
 import { ReleaseModeDialog, type ReleaseModeChoice } from './ReleaseModeDialog';
 import { SoldOutConfirmDialog } from '../../components/SoldOutConfirmDialog';
+import { ActualStockPickDialog } from './ActualStockPickDialog';
+import { ActualStockOnDialog } from '@/app/dashboard/master-products/components/ActualStockOnDialog';
 import { ReleaseConfirmDialog } from '../../components/ReleaseConfirmDialog';
 import { Button } from '@/presentation/components/ui/Button';
 import { platformDisplayName, platformName } from '@/config/platforms';
@@ -289,6 +291,8 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   // The full master (83A): `load()` already fetches it, so keeping it here feeds every inline panel
   // and the collapsed-section summaries from ONE getById instead of one call per panel.
   const [master, setMaster] = useState<MasterProductResponse | null>(null);
+  // FEATURE_2612_12 / D30 · R7: accounts with a seller cancel the order sync has not read yet — kept apart from master (a panel save response carries none).
+  const [cancelRequestedAccountIds, setCancelRequestedAccountIds] = useState<number[]>([]);
   const [carrierRates, setCarrierRates] = useState<CarrierRate[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
   const [options, setOptions] = useState<MasterOptionResponse[]>([]);
@@ -463,6 +467,10 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   const [releaseTurnOff, setReleaseTurnOff] = useState(false);
   const [releaseModeOpen, setReleaseModeOpen] = useState(false);
   const [staleOpen, setStaleOpen] = useState(false);
+  // FEATURE_2612_12 / D12 · D13: the header [실제 재고로 관리] → pick → turn-on; its result shows in the stock panel.
+  const [actualPickOpen, setActualPickOpen] = useState(false);
+  const [actualOnIds, setActualOnIds] = useState<number[] | null>(null);
+  const [actualStockResults, setActualStockResults] = useState<MasterStockResult[] | null>(null);
 
   // Fetch per-channel generated assets (thumbnail + detail HTML) in one call each,
   // N calls total, without blocking the table render. Each failure is absorbed as
@@ -614,6 +622,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
       ]);
       setMatrix(m);
       setMaster(master);
+      setCancelRequestedAccountIds(master.cancelRequestedAccountIds ?? []);
       setOptions(master.options);
       setCategory(cat);
       setSelected(new Set());
@@ -1370,6 +1379,16 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
             {syncPreview?.inSync && (
               <span className="self-center text-sm text-gray-500">모든 채널이 최신입니다</span>
             )}
+            {master !== null && master.components.some((c) => !c.actualStock) && (
+              <button
+                type="button"
+                onClick={() => setActualPickOpen(true)}
+                disabled={stockBusy || busy}
+                className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+              >
+                실제 재고로 관리
+              </button>
+            )}
             <button
               type="button"
               onClick={
@@ -1555,6 +1574,30 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         }
       />
 
+      {master && (
+        <ActualStockPickDialog
+          isOpen={actualPickOpen}
+          master={master}
+          onNext={(ids) => {
+            setActualPickOpen(false);
+            setActualOnIds(ids);
+          }}
+          onClose={() => setActualPickOpen(false)}
+        />
+      )}
+      <ActualStockOnDialog
+        isOpen={actualOnIds !== null}
+        productIds={actualOnIds ?? []}
+        currentMasterId={masterId}
+        useCase={masterUseCase}
+        onDone={(res) => {
+          setActualStockResults(res);
+          setActualOnIds(null);
+          void load();
+        }}
+        onClose={() => setActualOnIds(null)}
+      />
+
       <SoldOutConfirmDialog
         isOpen={soldOutOpen}
         masters={master ? [master] : []}
@@ -1678,7 +1721,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                   key={row.accountId}
                   className="border-b border-gray-200 last:border-b-0"
                 >
-                  {/* 계정 헤더: 플랫폼 · 계정명 / 판매자 / 판매상품 수 / 오른쪽 「조치 필요 N」 + 계정 단위 액션. */}
+                  {/* Account header: platform · account / seller / listing count / right: 「주문 취소 요청 완료」 (FEATURE_2612_12 / D30) · 「조치 필요 N」 + account actions. */}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-gray-50 px-4 py-2.5">
                     {isAdmin && canRegister && !categoryBlocked && (
                       // 체크박스 일괄 등록은 **계정 단위**다.
@@ -1703,6 +1746,11 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                       </span>
                     )}
                     <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {cancelRequestedAccountIds.includes(row.accountId) && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          {ORDER_CANCEL_REQUESTED_TAG}
+                        </span>
+                      )}
                       {actionCount > 0 && (
                         <span
                           className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
@@ -1942,7 +1990,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                               {metaBaseError}
                             </p>
                           )}
-                          {master && <MasterStockPanel master={master} useCase={masterUseCase} onChanged={load} />}
+                          {master && (
+                            <MasterStockPanel
+                              master={master}
+                              results={actualStockResults}
+                              onCloseResults={() => setActualStockResults(null)}
+                            />
+                          )}
                           <MasterOptionEditor
                             master={master}
                             useCase={masterUseCase}
