@@ -6,7 +6,7 @@ import { Spinner } from '@/presentation/components/Spinner';
 import { Lock } from 'lucide-react';
 import { addressHead } from '@/infrastructure/utils/address';
 import type { OrderDetail, OrderDetailParcel, OrderItem, OrderStatus } from '@/domain/entities/OrderEntity';
-import { getOrderStatusLabel, isAlreadyShipped, orderNetAmount, parseInvoiceLines } from '@/domain/entities/OrderEntity';
+import { getOrderStatusLabel, isAlreadyShipped, isSoldOutCancelReason, orderNetAmount, parseInvoiceLines } from '@/domain/entities/OrderEntity';
 import type { InternalStage } from '@/domain/entities/OrderEntity';
 import type { ShippingLabelUseCase } from '@/application/usecases/ShippingLabelUseCase';
 import type { OrderUseCase } from '@/application/usecases/OrderUseCase';
@@ -37,6 +37,7 @@ import { StoredInvoiceEditor } from './StoredInvoiceEditor';
 import { ElevenstCancelRequests } from './ElevenstCancelRequests';
 import { ElevenstSellerReturnForm } from './ElevenstSellerReturnForm';
 import { ElevenstSaleRefusalForm } from './ElevenstSaleRefusalForm';
+import { OrderMasterSoldOutAsk } from './OrderMasterSoldOutAsk';
 import { ElevenstDeliveryDelayForm } from './ElevenstDeliveryDelayForm';
 import { ElevenstSplitShipmentForm } from './ElevenstSplitShipmentForm';
 import type { ElevenstSplitSubmit } from './ElevenstSplitShipmentForm';
@@ -292,6 +293,8 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
   const [cancelResult, setCancelResult] = useState<OrderCancelResult | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
+  // FEATURE_2612_12 / D3: +1 per succeeded cancel with a sold-out reason — OrderMasterSoldOutAsk asks the master sold-out.
+  const [soldOutAskKey, setSoldOutAskKey] = useState(0);
   // Label sheet / shipment / cancel tabs. First pick = cancel when `order.cancelled`, otherwise shipment (FEATURE_2611_29 / D6 · R10);
   // if the picked tab is locked, `activeTab` below falls back to the first open tab as a derived value — no effect.
   const [actionTab, setActionTab] = useState<ActionTab>(order?.cancelled ? 'cancel' : 'shipment');
@@ -695,9 +698,9 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
     try {
       setIsCancelling(true);
       setCancelError('');
-      setCancelResult(
-        await orderUseCase.cancelOrders([{ orderItemId: order.id, quantity: cancelQty }], cancelReason)
-      );
+      const response = await orderUseCase.cancelOrders([{ orderItemId: order.id, quantity: cancelQty }], cancelReason);
+      setCancelResult(response);
+      if (response.cancelled.length > 0 && isSoldOutCancelReason(order.platform, cancelReason)) setSoldOutAskKey((key) => key + 1);
     } catch (err) {
       // 요청이 안 갔을 수 있으므로 버튼은 다시 누를 수 있게 열어 둔다.
       setCancelError(extractErrorMessage(err, '주문 취소에 실패했습니다. 다시 시도해주세요.'));
@@ -1531,7 +1534,7 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                     reasons={elevenstChoices?.cancelReasons ?? []}
                     reasonsFailed={elevenstChoicesFailed}
                     orderUseCase={orderUseCase}
-                    onSent={() => setReservationChanged(true)}
+                    onSent={(reasonCode) => { setReservationChanged(true); if (isSoldOutCancelReason(order.platform, reasonCode)) setSoldOutAskKey((key) => key + 1); }}
                   />
                 </div>
               )}
@@ -1545,7 +1548,7 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                     reasons={lotteonChoices?.cancelReasons ?? []}
                     reasonsFailed={lotteonChoicesFailed}
                     orderUseCase={orderUseCase}
-                    onSent={() => setReservationChanged(true)}
+                    onSent={(reasonCode) => { setReservationChanged(true); if (isSoldOutCancelReason(order.platform, reasonCode)) setSoldOutAskKey((key) => key + 1); }}
                   />
                 </div>
               )}
@@ -1651,6 +1654,11 @@ function LineOrderDetailsModal({ order, onClose, isAdmin, useCase, orderUseCase,
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+              {isAdmin && isMarketOrder && (
+                <div className={activeTab === 'cancel' ? undefined : 'hidden'}>
+                  <OrderMasterSoldOutAsk askKey={soldOutAskKey} orderLineId={order.id} orderUseCase={orderUseCase} onDetailRead={setDetail} />
                 </div>
               )}
 

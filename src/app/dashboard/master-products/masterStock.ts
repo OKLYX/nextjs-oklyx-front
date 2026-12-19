@@ -4,6 +4,7 @@ import type {
   MasterOptionResponse,
   MasterProductResponse,
   MasterStockMode,
+  MasterStockFailure,
   MasterStockResult,
   MasterStockState,
   PausedOptionView,
@@ -159,6 +160,12 @@ export interface MasterStockResultLine {
   tone: 'info' | 'notice' | 'error';
 }
 
+/** One failure line: seller · platform · option, then the market message when present. */
+function failureLineText(f: MasterStockFailure): string {
+  const head = [f.sellerName, f.platform ? platformName(f.platform) : null, f.optionName].filter(Boolean).join(' · ');
+  return f.message ? head + ' — ' + f.message : head;
+}
+
 /** Result lines per master: the notice alone, or the counts line followed by one line per failure. */
 export function masterStockResultLines(results: MasterStockResult[]): MasterStockResultLine[] {
   const lines: MasterStockResultLine[] = [];
@@ -173,10 +180,42 @@ export function masterStockResultLines(results: MasterStockResult[]): MasterStoc
       tone: 'info',
     });
     r.failures.forEach((f, i) => {
-      const head = [f.sellerName, f.platform ? platformName(f.platform) : null, f.optionName].filter(Boolean).join(' · ');
       lines.push({
         key: `${r.masterId}-${i + 1}`,
-        text: f.message ? head + ' — ' + f.message : head,
+        text: failureLineText(f),
+        tone: 'error',
+      });
+    });
+  });
+  return lines;
+}
+
+/** FEATURE_2612_12 / R2: the order detail re-read or the master read failed — no confirm opens. */
+export const ORDER_CANCEL_SOLD_OUT_READ_FAILED = '마스터 품절 여부를 불러오지 못했습니다.';
+
+/** FEATURE_2612_12 / T1: the question line of the sold-out confirm opened from the order detail. */
+export function orderCancelSoldOutQuestion(masterName: string): string {
+  return `「${masterName}」 전체를 품절로 할까요?`;
+}
+
+/** FEATURE_2612_12 / T3 · D9: the order detail sold-out result lines — the notice alone, or the counts line followed by one line per failure. */
+export function orderCancelSoldOutResultLines(results: MasterStockResult[]): MasterStockResultLine[] {
+  const lines: MasterStockResultLine[] = [];
+  results.forEach((r) => {
+    if (r.notice) {
+      lines.push({ key: `${r.masterId}-0`, text: `${r.masterName}: ${r.notice}`, tone: 'notice' });
+      return;
+    }
+    const savedOnly = r.savedOnlyCount > 0 ? ` · 마켓에 없는 옵션 ${r.savedOnlyCount}건(저장만)` : '';
+    lines.push({
+      key: `${r.masterId}-0`,
+      text: `${r.masterName}: 마켓 반영 완료 ${r.pushedCount}건 · 마켓 반영 실패 ${r.failedCount}건${savedOnly}`,
+      tone: 'info',
+    });
+    r.failures.forEach((f, i) => {
+      lines.push({
+        key: `${r.masterId}-${i + 1}`,
+        text: failureLineText(f),
         tone: 'error',
       });
     });

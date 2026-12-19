@@ -23,7 +23,7 @@ import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
  * @example
  * <ElevenstSaleRefusalForm orderItemId={order.id} quantity={order.orderCount} purchasableQty={order.purchasableQty}
  *   reasons={elevenstChoices?.cancelReasons ?? []} reasonsFailed={choicesFailed} orderUseCase={orderUseCase}
- *   onSent={() => setReservationChanged(true)} />
+ *   onSent={(reasonCode) => setReservationChanged(true)} />
  */
 interface ElevenstSaleRefusalFormProps {
   orderItemId: number;
@@ -34,8 +34,8 @@ interface ElevenstSaleRefusalFormProps {
   reasons: CancelReasonOption[];
   reasonsFailed: boolean;
   orderUseCase: OrderUseCase;
-  /** Called after 11st accepted, so the parent refetches the order list on close. */
-  onSent: () => void;
+  /** Called after 11st accepted, with the picked reason code — the parent refetches the order list on close and asks the master sold-out for a sold-out reason (FEATURE_2612_12 / D2 · D3). */
+  onSent: (reasonCode: string) => void;
 }
 
 const MAX_REASON_LENGTH = 200;
@@ -70,7 +70,7 @@ export function ElevenstSaleRefusalForm({
       setError('');
       const response = await orderUseCase.cancelElevenstLine(orderItemId, purchasableQty, reasonCode, trimmedText);
       setResult(response);
-      if (response.cancelled.length > 0) onSent();
+      if (response.cancelled.length > 0) onSent(reasonCode);
     } catch (err) {
       setError(extractErrorMessage(err, '주문 취소에 실패했습니다. 다시 시도해주세요.'));
     } finally {

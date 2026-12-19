@@ -2,11 +2,13 @@
 
 import type { MasterStockResult } from '@/domain/entities/MasterProductEntity';
 import { Button } from '@/presentation/components/ui/Button';
-import { masterStockResultLines, type MasterStockResultLine } from '../masterStock';
+import { masterStockResultLines, orderCancelSoldOutResultLines, type MasterStockResultLine } from '../masterStock';
 
 interface MasterStockResultListProps {
   results: MasterStockResult[];
   onClose: () => void;
+  /** 'order' = the order detail result text (FEATURE_2612_12 / D9); default 'master'. */
+  variant?: 'master' | 'order';
 }
 
 const TONE_CLASS: Record<MasterStockResultLine['tone'], string> = {
@@ -16,7 +18,7 @@ const TONE_CLASS: Record<MasterStockResultLine['tone'], string> = {
 };
 
 /**
- * Result box of a master stock action (FEATURE_2612_03): one line per `masterStockResultLines` entry and [닫기].
+ * Result box of a master stock action (FEATURE_2612_03): one line per `masterStockResultLines` entry (`orderCancelSoldOutResultLines` with `variant="order"`) and [닫기].
  *
  * **Purpose**: list and detail both use this — bulk sold-out / release, actual stock turn-on / turn-off, channel release.
  * **File**: src/app/dashboard/master-products/components/MasterStockResultList.tsx
@@ -29,10 +31,10 @@ const TONE_CLASS: Record<MasterStockResultLine['tone'], string> = {
  * ⚠️ Display only — it never calls the API or a use case.
  * ❌ Do not draw the result lines by hand in a screen.
  */
-export function MasterStockResultList({ results, onClose }: MasterStockResultListProps) {
+export function MasterStockResultList({ results, onClose, variant = 'master' }: MasterStockResultListProps) {
   return (
     <div className="space-y-1">
-      {masterStockResultLines(results).map((line) => (
+      {(variant === 'order' ? orderCancelSoldOutResultLines(results) : masterStockResultLines(results)).map((line) => (
         <p key={line.key} className={TONE_CLASS[line.tone]}>
           {line.text}
         </p>
