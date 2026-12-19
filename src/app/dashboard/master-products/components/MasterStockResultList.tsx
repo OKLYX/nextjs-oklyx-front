@@ -18,7 +18,7 @@ const TONE_CLASS: Record<MasterStockResultLine['tone'], string> = {
 /**
  * Result box of a master stock action (FEATURE_2612_03): one line per `masterStockResultLines` entry and [닫기].
  *
- * **Purpose**: list and detail both use this — bulk sold-out / release, unit stock save, mode change, channel release.
+ * **Purpose**: list and detail both use this — bulk sold-out / release, actual stock turn-on / turn-off, channel release.
  * **File**: src/app/dashboard/master-products/components/MasterStockResultList.tsx
  *
  * **Usage**:
