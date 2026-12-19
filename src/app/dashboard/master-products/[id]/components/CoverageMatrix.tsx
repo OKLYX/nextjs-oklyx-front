@@ -117,6 +117,8 @@ import { MasterStockResultList } from '../../components/MasterStockResultList';
 import { MasterStockPanel } from './MasterStockPanel';
 import { ReleaseModeDialog, type ReleaseModeChoice } from './ReleaseModeDialog';
 import { SoldOutConfirmDialog } from '../../components/SoldOutConfirmDialog';
+import { ActualStockPickDialog } from './ActualStockPickDialog';
+import { ActualStockOnDialog } from '@/app/dashboard/master-products/components/ActualStockOnDialog';
 import { ReleaseConfirmDialog } from '../../components/ReleaseConfirmDialog';
 import { Button } from '@/presentation/components/ui/Button';
 import { platformDisplayName, platformName } from '@/config/platforms';
@@ -463,6 +465,10 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   const [releaseTurnOff, setReleaseTurnOff] = useState(false);
   const [releaseModeOpen, setReleaseModeOpen] = useState(false);
   const [staleOpen, setStaleOpen] = useState(false);
+  // FEATURE_2612_12 / D12 · D13: the header [실제 재고로 관리] → pick → turn-on; its result shows in the stock panel.
+  const [actualPickOpen, setActualPickOpen] = useState(false);
+  const [actualOnIds, setActualOnIds] = useState<number[] | null>(null);
+  const [actualStockResults, setActualStockResults] = useState<MasterStockResult[] | null>(null);
 
   // Fetch per-channel generated assets (thumbnail + detail HTML) in one call each,
   // N calls total, without blocking the table render. Each failure is absorbed as
@@ -1370,6 +1376,16 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
             {syncPreview?.inSync && (
               <span className="self-center text-sm text-gray-500">모든 채널이 최신입니다</span>
             )}
+            {master !== null && master.components.some((c) => !c.actualStock) && (
+              <button
+                type="button"
+                onClick={() => setActualPickOpen(true)}
+                disabled={stockBusy || busy}
+                className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+              >
+                실제 재고로 관리
+              </button>
+            )}
             <button
               type="button"
               onClick={
@@ -1553,6 +1569,30 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
             </ul>
           </div>
         }
+      />
+
+      {master && (
+        <ActualStockPickDialog
+          isOpen={actualPickOpen}
+          master={master}
+          onNext={(ids) => {
+            setActualPickOpen(false);
+            setActualOnIds(ids);
+          }}
+          onClose={() => setActualPickOpen(false)}
+        />
+      )}
+      <ActualStockOnDialog
+        isOpen={actualOnIds !== null}
+        productIds={actualOnIds ?? []}
+        currentMasterId={masterId}
+        useCase={masterUseCase}
+        onDone={(res) => {
+          setActualStockResults(res);
+          setActualOnIds(null);
+          void load();
+        }}
+        onClose={() => setActualOnIds(null)}
       />
 
       <SoldOutConfirmDialog
@@ -1942,7 +1982,13 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                               {metaBaseError}
                             </p>
                           )}
-                          {master && <MasterStockPanel master={master} useCase={masterUseCase} onChanged={load} />}
+                          {master && (
+                            <MasterStockPanel
+                              master={master}
+                              results={actualStockResults}
+                              onCloseResults={() => setActualStockResults(null)}
+                            />
+                          )}
                           <MasterOptionEditor
                             master={master}
                             useCase={masterUseCase}
