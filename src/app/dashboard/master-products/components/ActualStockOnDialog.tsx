@@ -30,7 +30,7 @@ const countKey = (productId: number, sellerId: number) => `${productId}:${seller
  * (「함께 바뀌는 상품」) and, for a company without stock linking, takes a stock count per seller.
  * **File**: src/app/dashboard/master-products/components/ActualStockOnDialog.tsx
  *
- * **Usage** (master stock panel · product detail):
+ * **Usage** (master detail header · product detail):
  * ```tsx
  * <ActualStockOnDialog isOpen={open} productIds={checkedIds} currentMasterId={master.id} useCase={masterUseCase}
  *   onDone={(results) => { setResults(results); setOpen(false); onChanged(); }} onClose={() => setOpen(false)} />
