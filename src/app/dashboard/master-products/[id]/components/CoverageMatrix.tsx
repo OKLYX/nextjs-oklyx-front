@@ -112,7 +112,7 @@ import {
 } from './BulkApprovalRefreshDialog';
 import { MARKET_OPTION_LOCK_REASON } from './ListingDetailPanel';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
-import { isStockStateChanged, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
+import { isStockStateChanged, ORDER_CANCEL_REQUESTED_TAG, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
 import { MasterStockPanel } from './MasterStockPanel';
 import { ReleaseModeDialog, type ReleaseModeChoice } from './ReleaseModeDialog';
@@ -291,6 +291,8 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   // The full master (83A): `load()` already fetches it, so keeping it here feeds every inline panel
   // and the collapsed-section summaries from ONE getById instead of one call per panel.
   const [master, setMaster] = useState<MasterProductResponse | null>(null);
+  // FEATURE_2612_12 / D30 · R7: accounts with a seller cancel the order sync has not read yet — kept apart from master (a panel save response carries none).
+  const [cancelRequestedAccountIds, setCancelRequestedAccountIds] = useState<number[]>([]);
   const [carrierRates, setCarrierRates] = useState<CarrierRate[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
   const [options, setOptions] = useState<MasterOptionResponse[]>([]);
@@ -620,6 +622,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
       ]);
       setMatrix(m);
       setMaster(master);
+      setCancelRequestedAccountIds(master.cancelRequestedAccountIds ?? []);
       setOptions(master.options);
       setCategory(cat);
       setSelected(new Set());
@@ -1718,7 +1721,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                   key={row.accountId}
                   className="border-b border-gray-200 last:border-b-0"
                 >
-                  {/* 계정 헤더: 플랫폼 · 계정명 / 판매자 / 판매상품 수 / 오른쪽 「조치 필요 N」 + 계정 단위 액션. */}
+                  {/* Account header: platform · account / seller / listing count / right: 「주문 취소 요청 완료」 (FEATURE_2612_12 / D30) · 「조치 필요 N」 + account actions. */}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-gray-50 px-4 py-2.5">
                     {isAdmin && canRegister && !categoryBlocked && (
                       // 체크박스 일괄 등록은 **계정 단위**다.
@@ -1743,6 +1746,11 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                       </span>
                     )}
                     <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {cancelRequestedAccountIds.includes(row.accountId) && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          {ORDER_CANCEL_REQUESTED_TAG}
+                        </span>
+                      )}
                       {actionCount > 0 && (
                         <span
                           className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800"
