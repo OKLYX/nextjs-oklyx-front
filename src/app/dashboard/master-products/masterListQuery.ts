@@ -33,6 +33,7 @@ export const STOCK_TABS = [
   { value: 'IN_STOCK', label: '판매 중', countKey: 'inStock' },
   { value: 'PARTIAL', label: '일부 품절', countKey: 'partial' },
   { value: 'SOLD_OUT', label: '품절', countKey: 'soldOut' },
+  { value: 'STOPPED', label: '판매 중지', countKey: 'stopped' },
 ] as const;
 
 export type StockTab = (typeof STOCK_TABS)[number]['value'];
@@ -48,7 +49,7 @@ export interface MasterListQuery {
 /**
  * 잘못된 URL 로도 화면이 깨지지 않게 정규화한다(서버 400 을 사용자가 보게 두지 않는다).
  * page: 정수 아님/음수 → 0 · size: PAGE_SIZES 밖 → 25 · sort: SORT_OPTIONS 밖 → 기본값 · q: trim, 빈 문자열이면 없음
- * stock: not one of IN_STOCK · PARTIAL · SOLD_OUT → none (「전체」, FEATURE_2612_04 / D16)
+ * stock: not one of IN_STOCK · PARTIAL · SOLD_OUT · STOPPED → none (「전체」, FEATURE_2612_04 / D16 · FEATURE_2612_17 / D2)
  */
 export function parseQuery(sp: URLSearchParams | ReadonlyURLSearchParams): MasterListQuery {
   const rawPage = Number(sp.get('page'));
@@ -63,7 +64,7 @@ export function parseQuery(sp: URLSearchParams | ReadonlyURLSearchParams): Maste
   const q = (sp.get('q') ?? '').trim();
 
   const rawStock = sp.get('stock') ?? '';
-  const stock = (['IN_STOCK', 'PARTIAL', 'SOLD_OUT'] as const).find((s) => s === rawStock);
+  const stock = (['IN_STOCK', 'PARTIAL', 'SOLD_OUT', 'STOPPED'] as const).find((s) => s === rawStock);
 
   return { page, size, sort, ...(q ? { q } : {}), ...(stock ? { stock } : {}) };
 }

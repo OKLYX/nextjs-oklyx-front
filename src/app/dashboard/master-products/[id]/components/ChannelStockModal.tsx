@@ -24,6 +24,7 @@ import {
   isStockStateChanged,
   masterSoldOutState,
   SALE_PAUSE_LABEL,
+  SALE_STOPPED_MESSAGE,
   SELLING_LABEL,
   STOCK_STATE_CHANGED_MESSAGE,
 } from '@/app/dashboard/master-products/masterStock';
@@ -34,6 +35,8 @@ interface ChannelStockModalProps {
   stockMode: MasterStockMode;
   // The master itself is sold out (every option 0) — used for an ALWAYS_STOCKED master only.
   masterSoldOut: boolean;
+  // FEATURE_2612_17 / D12: the sale of the master is stopped — no top button.
+  saleStopped: boolean;
   // "판매자명 · 플랫폼" — which channel these numbers belong to (the matrix has many cells).
   channelLabel: string;
   onSaved: () => void;
@@ -56,12 +59,14 @@ interface ChannelStockModalProps {
  * FEATURE_2612_03: stockMode decides the row — ALWAYS_STOCKED = [판매중]/[품절] (legacy numbers keep the input); channel-only rows keep the input.
  * ACTUAL = state text only, [이 채널 일시 정지] = E7 · [이 채널 재개] = E6 (FEATURE_2612_13 / D68 · D75); ALWAYS_STOCKED = [이 채널 품절] (0 for every active row) · [품절 해제] = E6.
  * FEATURE_2612_04 / D7 · D18 · D23: one button — [품절 해제] when every active row is 0 or the master is sold out, else [이 채널 품절]; a 409 shows the reload alert (D25).
+ * FEATURE_2612_17 / D12: a stopped master hides the top button and shows SALE_STOPPED_MESSAGE; saving stock numbers stays allowed.
  */
 export function ChannelStockModal({
   listingId,
   masterId,
   stockMode,
   masterSoldOut,
+  saleStopped,
   channelLabel,
   onSaved,
   onClose,
@@ -83,7 +88,9 @@ export function ChannelStockModal({
   const [busy, setBusy] = useState<'SOLD_OUT' | 'RELEASE' | null>(null);
   const [stockResult, setStockResult] = useState<MasterStockResult | null>(null);
   const [staleOpen, setStaleOpen] = useState(false);
+  const [staleMessage, setStaleMessage] = useState(STOCK_STATE_CHANGED_MESSAGE);
   const [liveMasterSoldOut, setLiveMasterSoldOut] = useState(masterSoldOut);
+  const [liveSaleStopped, setLiveSaleStopped] = useState(saleStopped);
   const [staleShown, setStaleShown] = useState(false);
 
   // Hide inactive options and reseed the input buffer from the server values.
@@ -200,6 +207,7 @@ export function ChannelStockModal({
       onSaved();
     } catch (e: unknown) {
       if (isStockStateChanged(e)) {
+        setStaleMessage(extractErrorMessage(e, STOCK_STATE_CHANGED_MESSAGE));
         setStaleOpen(true);
         setStaleShown(true);
       } else {
@@ -246,6 +254,7 @@ export function ChannelStockModal({
       const [res, master] = await Promise.all([useCase.getListingOptions(listingId), masterUseCase.getById(masterId)]);
       applyOptions(res.options);
       setLiveMasterSoldOut(masterSoldOutState(master.options) === 'SOLD_OUT');
+      setLiveSaleStopped(master.stockState === 'STOPPED');
     } catch {
       setError('옵션 재고를 불러오지 못했습니다.');
     }
@@ -307,27 +316,31 @@ export function ChannelStockModal({
         <p className="text-sm text-gray-500">이 채널에 재고를 설정할 활성 옵션이 없습니다.</p>
       ) : (
         <>
-          <div className="mb-3 flex gap-2 max-md:flex-wrap">
-            {stockMode === 'ACTUAL' ? (
-              <button
-                type="button"
-                onClick={channelPaused ? handleReleaseClick : handleChannelPause}
-                disabled={isLoading || isSaving || busy !== null}
-                className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-              >
-                {busy !== null ? <Spinner label="처리 중..." /> : channelPaused ? '이 채널 재개' : '이 채널 일시 정지'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={channelIsSoldOut ? handleReleaseClick : handleChannelSoldOut}
-                disabled={isLoading || isSaving || busy !== null}
-                className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-              >
-                {busy !== null ? <Spinner label="처리 중..." /> : channelIsSoldOut ? '품절 해제' : '이 채널 품절'}
-              </button>
-            )}
-          </div>
+          {liveSaleStopped ? (
+            <p className="mb-3 text-sm text-gray-500">{SALE_STOPPED_MESSAGE}</p>
+          ) : (
+            <div className="mb-3 flex gap-2 max-md:flex-wrap">
+              {stockMode === 'ACTUAL' ? (
+                <button
+                  type="button"
+                  onClick={channelPaused ? handleReleaseClick : handleChannelPause}
+                  disabled={isLoading || isSaving || busy !== null}
+                  className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                >
+                  {busy !== null ? <Spinner label="처리 중..." /> : channelPaused ? '이 채널 재개' : '이 채널 일시 정지'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={channelIsSoldOut ? handleReleaseClick : handleChannelSoldOut}
+                  disabled={isLoading || isSaving || busy !== null}
+                  className="flex items-center gap-1 rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                >
+                  {busy !== null ? <Spinner label="처리 중..." /> : channelIsSoldOut ? '품절 해제' : '이 채널 품절'}
+                </button>
+              )}
+            </div>
+          )}
           {stockMode === 'ACTUAL' ? (
             <p className="mb-3 text-[11px] text-gray-500">
               실제 재고 마스터는 채널마다 숫자를 넣지 않습니다 — 이 채널 일시 정지 · 재개만 합니다.
@@ -470,7 +483,7 @@ export function ChannelStockModal({
         nested
         isOpen={staleOpen}
         title="품절 해제"
-        message={STOCK_STATE_CHANGED_MESSAGE}
+        message={staleMessage}
         confirmText="새로 불러오기"
         onConfirm={() => {
           setStaleOpen(false);

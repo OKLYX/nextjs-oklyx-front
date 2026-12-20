@@ -89,6 +89,8 @@ interface CellActionsProps {
   oneOption: boolean;
   /** FEATURE_2612_03: the master's stock mode; null while the master is loading (the stock item is disabled). */
   stockMode: MasterStockMode | null;
+  /** FEATURE_2612_17 / D12: the master is stopped — the stock window hides its top button. */
+  saleStopped: boolean;
 }
 
 interface MenuItem {
@@ -188,6 +190,7 @@ export function CellActions({
   onPickCategory,
   oneOption,
   stockMode,
+  saleStopped,
 }: CellActionsProps) {
   const router = useRouter();
   const useCase = useMemo(
@@ -806,6 +809,7 @@ export function CellActions({
           masterId={masterId}
           stockMode={stockMode ?? 'ALWAYS_STOCKED'}
           masterSoldOut={masterSoldOutState(options) === 'SOLD_OUT'}
+          saleStopped={saleStopped}
           channelLabel={channelLabel}
           onSaved={() => onReload()}
           onClose={() => setShowStock(false)}

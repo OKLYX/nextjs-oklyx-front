@@ -157,7 +157,7 @@ export function SoldOutConfirmDialog({
                       type="checkbox"
                       checked={checked.includes(r.masterId)}
                       onChange={(e) => toggle(r.masterId, e.target.checked)}
-                      disabled={busy || r.stockState === 'SOLD_OUT'}
+                      disabled={busy || r.stockState === 'SOLD_OUT' || r.stockState === 'STOPPED'}
                       className="h-4 w-4 accent-blue-600"
                     />
                     <span>

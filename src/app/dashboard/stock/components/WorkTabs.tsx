@@ -27,7 +27,7 @@ export interface WorkTabsProps<T extends string> {
 export function WorkTabs<T extends string>(props: WorkTabsProps<T>) {
   const { tabs, value, onChange } = props;
   return (
-    <div className="flex gap-1 border-b border-gray-200">
+    <div className="flex flex-wrap gap-1 border-b border-gray-200">
       {tabs.map((tab) => {
         const isActive = value === tab.value;
         return (
