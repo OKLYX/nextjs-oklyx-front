@@ -14,6 +14,7 @@ import {
   RECORDABLE_MOVEMENT_TYPES,
   STOCK_MOVEMENT_TYPE_LABELS,
   STOCK_REASON_LABELS,
+  recordedMovementText,
 } from '@/domain/entities/StockEntity';
 import { ProductPicker } from '@/presentation/components/ProductPicker';
 import { usePurchaseSettingStore } from '@/infrastructure/stores/purchaseSettingStore';
@@ -37,7 +38,7 @@ export interface MovementPrefill {
   orderClaimLabel?: string;
 }
 
-const isIntStr = (v: string) => v.trim() !== '' && Number.isInteger(Number(v));
+export const isIntStr = (v: string) => v.trim() !== '' && Number.isInteger(Number(v));
 
 const schema = z
   .object({
@@ -179,9 +180,7 @@ export function StockInOutForm({ sellers, prefill, onRecorded }: StockInOutFormP
           : {}),
         movedOn: data.movedOn,
       });
-      setSuccessMessage(
-        `${STOCK_MOVEMENT_TYPE_LABELS[movement.movementType]} ${movement.quantity} 기록됨 — ${movement.productName} / ${movement.sellerName}`
-      );
+      setSuccessMessage(recordedMovementText(movement));
       form.reset({ ...defaults(), movedOn: data.movedOn });
       // FEATURE_2611_22 D3 ①: the server answers an empty window for a row that is not a lot (disposal, return …).
       openFillFlow([movement.id]);

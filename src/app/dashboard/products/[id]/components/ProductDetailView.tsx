@@ -270,7 +270,7 @@ export function ProductDetailView({
         onRetry={onReloadUsage}
       />
 
-      {/* FEATURE_2612_13 / D32: actual stock of this product (turn on / off, method). */}
+      {/* FEATURE_2612_13 / D32: actual stock of this product (turn on / off, method) · FEATURE_2612_14: stock per seller and its adjustment. */}
       <ProductActualStockSection productId={product.id} />
 
       {/* 기록 — 병합할 때 어느 쪽이 실제로 쓰이는지 보는 값이다.
