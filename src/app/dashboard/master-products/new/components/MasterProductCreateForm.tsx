@@ -6,6 +6,7 @@ import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { TagChipsInput } from '@/presentation/components/TagChipsInput';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { getImageUrl } from '@/infrastructure/utils/imageUrl';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { EMPTY_SHIPPING_OVERRIDE, type ShippingOverride } from '@/domain/entities/ShippingEntity';
 import { tierError, type ElevenstShippingMap } from '@/domain/entities/ElevenstShipping';
 import { elevenstOwnNotices } from '@/domain/entities/ElevenstNotice';
@@ -369,9 +370,10 @@ export function MasterProductCreateForm({
     [categoryUseCase],
   );
 
-  const handleCategorySearch = () => {
-    if (!catSearchInput.trim()) return;
-    void runCategorySearch(catSearchInput);
+  const handleCategorySearch = (term?: string) => {
+    const query = term ?? catSearchInput;
+    if (!query.trim()) return;
+    void runCategorySearch(query);
   };
 
   // Climb parentId to build the root→…→target ancestor id chain (drives the tree's expandTo).
@@ -957,8 +959,8 @@ export function MasterProductCreateForm({
 
   const PRODUCT_SEARCH_LIMIT = 50;
 
-  const handleProductSearch = async () => {
-    const q = productFilter.trim();
+  const handleProductSearch = async (term?: string) => {
+    const q = (term ?? productFilter).trim();
     if (!q) return;
     const seq = ++productSearchSeq.current;
     setProductHasSearched(true);
@@ -1315,9 +1317,9 @@ export function MasterProductCreateForm({
                 disabled={optionFormOpen || componentsLocked}
                 onChange={(e) => setProductFilter(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (isEnterKey(e)) {
                     e.preventDefault();
-                    void handleProductSearch();
+                    void handleProductSearch(e.currentTarget.value);
                   }
                 }}
               />
@@ -1602,15 +1604,15 @@ export function MasterProductCreateForm({
                   disabled={categoryLocked}
                   onChange={(e) => setCatSearchInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (isEnterKey(e)) {
                       e.preventDefault();
-                      handleCategorySearch();
+                      handleCategorySearch(e.currentTarget.value);
                     }
                   }}
                 />
                 <button
                   type="button"
-                  onClick={handleCategorySearch}
+                  onClick={() => handleCategorySearch()}
                   disabled={categoryLocked || catSearching || !catSearchInput.trim()}
                   className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                 >

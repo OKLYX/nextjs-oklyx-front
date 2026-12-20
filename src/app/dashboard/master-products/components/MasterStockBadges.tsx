@@ -20,7 +20,8 @@ interface MasterStockBadgesProps {
  * <MasterStockBadges stockMode={m.stockMode} stockState={m.stockState} shortageUnits={m.shortageUnits} />
  * ```
  *
- * ⚠️ The sold-out state is the server's stored D73 state (FEATURE_2612_13); texts come from masterStock.ts.
+ * ⚠️ The sold-out state is the one the server computes from the stored column and the channels (FEATURE_2612_16 / D9);
+ * texts come from masterStock.ts.
  * ❌ Do not draw the same badges by hand in a screen.
  */
 export function MasterStockBadges({ stockMode, stockState, shortageUnits }: MasterStockBadgesProps) {

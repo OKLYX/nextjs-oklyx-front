@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { Spinner } from '@/presentation/components/Spinner';
 import { useAuthStore } from '@/infrastructure/stores/authStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { CategoryTreeColumns } from '@/presentation/components/CategoryTreeColumns';
 import { DataCard, DataCardList } from '@/presentation/components/DataCard';
 import { useIsMobile } from '@/presentation/hooks/useIsMobile';
@@ -135,12 +136,13 @@ export function CategoryContainer() {
     [ensureAllCategories, mappingUseCase]
   );
 
-  const handleSearch = () => {
-    if (!searchInput.trim()) {
+  const handleSearch = (term?: string) => {
+    const query = term ?? searchInput;
+    if (!query.trim()) {
       setError('검색어를 입력하세요.');
       return;
     }
-    void runSearch(searchInput);
+    void runSearch(query);
   };
 
   // Build the root→…→target ancestor id chain by climbing parentId (needed to expand the tree).
@@ -335,13 +337,13 @@ export function CategoryContainer() {
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSearch();
+              if (isEnterKey(e)) handleSearch(e.currentTarget.value);
             }}
             placeholder="표준 카테고리명 검색"
             className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <button
-            onClick={handleSearch}
+            onClick={() => handleSearch()}
             disabled={isSearching}
             className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 font-medium whitespace-nowrap"
           >

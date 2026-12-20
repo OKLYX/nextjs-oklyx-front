@@ -22,6 +22,8 @@ const PAGE_SIZE = 10;
 
 export function PackageContainer() {
   const [searchPackage, setSearchPackage] = useState('');
+  // The word of the last [검색] · Enter; sort and kind chips apply at once on top of it (FEATURE_2612_16 / D23).
+  const [searchedPackage, setSearchedPackage] = useState('');
   // 🔴 상자 관리 목록만 유형을 넘기지 않는다 = 전 유형(PLAN 2609_40 D21). 칩은 받아온 뒤 거르는
   // 로컬 필터라 유형을 바꿔도 다시 조회하지 않는다.
   const [kindFilter, setKindFilter] = useState<BoxKind | null>(null);
@@ -76,10 +78,10 @@ export function PackageContainer() {
     () =>
       packages.filter(
         (pkg) =>
-          pkg.type.toLowerCase().includes(searchPackage.toLowerCase()) &&
+          pkg.type.toLowerCase().includes(searchedPackage.toLowerCase()) &&
           (kindFilter === null || boxKindOf(pkg) === kindFilter)
       ),
-    [packages, searchPackage, kindFilter]
+    [packages, searchedPackage, kindFilter]
   );
 
   // 🔴 [...] 로 복사한다. sort() 는 원본을 뒤집는다 — packages state 를 직접 정렬하면
@@ -100,11 +102,15 @@ export function PackageContainer() {
     safePage * PAGE_SIZE + PAGE_SIZE
   );
 
-  // 검색어·칩이 걸려 있는가. 빈 상태 문구가 갈린다
-  const hasFilter = searchPackage.trim() !== '' || kindFilter !== null;
+  // Whether a searched word or a kind chip is applied — the empty text differs.
+  const hasFilter = searchedPackage.trim() !== '' || kindFilter !== null;
 
   const handleSearchChange = (value: string) => {
     setSearchPackage(value);
+  };
+
+  const handleSearch = (term?: string) => {
+    setSearchedPackage((term ?? searchPackage).trim());
     setCurrentPage(0);
   };
 
@@ -192,6 +198,7 @@ export function PackageContainer() {
         <PackageSearchCard
           searchPackage={searchPackage}
           onSearchChange={handleSearchChange}
+          onSearch={handleSearch}
           sort={sort}
           onSortChange={handleSortChange}
           isLoading={isLoading}

@@ -9,6 +9,7 @@ import type {
   MasterStockState,
   PausedOptionView,
   SalePause,
+  SoldOutChannelLine,
   StockWarningLine,
 } from '@/domain/entities/MasterProductEntity';
 import { platformName } from '@/config/platforms';
@@ -53,12 +54,21 @@ export const STOCK_MODE_LONG_LABEL: Record<MasterStockMode, string> = {
   ACTUAL: '실제 재고 모드',
 };
 
-/** FEATURE_2612_13 / D73 · D23: the stored sold-out state of a master. */
+/** FEATURE_2612_13 / D23 · FEATURE_2612_16 / D20: the computed sold-out state of a master. */
 export const STOCK_STATE_LABEL: Record<MasterStockState, string> = {
   IN_STOCK: '판매 중',
   PARTIAL: '일부 품절',
   SOLD_OUT: '품절',
 };
+
+/** FEATURE_2612_16 / D6: the sold-out channels of a list row, e.g. 「품절 채널: 쿠팡 · 판매자A (옵션 3개 중 1개)」; null when there is none. */
+export function soldOutChannelsText(lines: SoldOutChannelLine[] | null | undefined): string | null {
+  if (!lines || lines.length === 0) return null;
+  const parts = lines.map(
+    (l) => `${platformName(l.platform)} · ${l.sellerName} (옵션 ${l.optionCount}개 중 ${l.soldOutOptionCount}개)`
+  );
+  return `품절 채널: ${parts.join(', ')}`;
+}
 
 /** FEATURE_2612_13 / T3: the state text of a channel option of an ACTUAL master. */
 export const SALE_PAUSE_LABEL: Record<SalePause, string> = {

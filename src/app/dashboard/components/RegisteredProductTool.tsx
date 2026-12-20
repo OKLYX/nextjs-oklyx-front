@@ -13,6 +13,7 @@ import { formatKrw } from '@/infrastructure/utils/money';
 import { getProductThumbUrl } from '@/infrastructure/utils/imageUrl';
 import { resolveThumbUrl } from '@/infrastructure/utils/thumbUrl';
 import { setSmallDragImage } from '@/infrastructure/utils/dragGhost';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { DragNotice } from '@/presentation/components/WideScreenOnly';
 import { useIsMobile } from '@/presentation/hooks/useIsMobile';
 import { newClipId } from '@/infrastructure/stores/clipboardStore';
@@ -135,15 +136,16 @@ export function RegisteredProductTool() {
     }
   }, [selected]);
 
-  const handleLookup = async () => {
-    if (isLookupDisabled) return;
+  const handleLookup = async (term?: string) => {
+    const lookupQuery = (term ?? query).trim();
+    if (lookupQuery === '' || looking) return;
     setLooking(true);
     setError('');
     setResults(null);
     try {
-      const res = await productsUseCase.getProducts({ page: 0, size: PAGE_SIZE, search: trimmed });
+      const res = await productsUseCase.getProducts({ page: 0, size: PAGE_SIZE, search: lookupQuery });
       setResults(res.content);
-      setSearchedQuery(trimmed);
+      setSearchedQuery(lookupQuery);
       setNextPage(1);
       setHasMore(!res.last);
     } catch (e: unknown) {
@@ -312,9 +314,9 @@ export function RegisteredProductTool() {
             disabled={looking}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
+              if (!isEnterKey(e)) return;
               e.preventDefault(); // 🔴 Blocks implicit form submit — the panel can sit over a form.
-              if (!isLookupDisabled) void handleLookup();
+              void handleLookup(e.currentTarget.value);
             }}
           />
         </div>

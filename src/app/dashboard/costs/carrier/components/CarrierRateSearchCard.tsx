@@ -1,6 +1,7 @@
 'use client';
 
 import { Card } from '@/presentation/components/ui/Card';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 interface CarrierRateSearchCardProps {
   searchCarrier: string;
@@ -28,6 +29,9 @@ export function CarrierRateSearchCard({
             placeholder="배송사명 검색..."
             value={searchCarrier}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (isEnterKey(e) && !isLoading) onSearch();
+            }}
             disabled={isLoading}
             className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
           />

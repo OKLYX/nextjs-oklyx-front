@@ -6,6 +6,7 @@ import { Modal } from '@/presentation/components/ui/Modal';
 import { ListingRegistrationUseCase } from '@/application/usecases/ListingRegistrationUseCase';
 import { ListingRegistrationRepositoryImpl } from '@/infrastructure/repositories/ListingRegistrationRepositoryImpl';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import type { DetachedListing } from '@/domain/entities/ListingRegistrationEntity';
 import { platformDisplayName } from '@/config/platforms';
 
@@ -84,8 +85,8 @@ export function DetachedListingPickerModal({
     };
   }, [useCase, masterId, sellerId, platform, keyword]);
 
-  const handleSearch = () => {
-    const next = draft.trim();
+  const handleSearch = (term?: string) => {
+    const next = (term ?? draft).trim();
     // 같은 검색어면 effect 가 다시 돌지 않는다 → 로딩을 켜면 영영 꺼지지 않는다.
     if (next === keyword) return;
     setLoading(true);
@@ -107,15 +108,15 @@ export function DetachedListingPickerModal({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (isEnterKey(e)) {
               e.preventDefault();
-              handleSearch();
+              handleSearch(e.currentTarget.value);
             }
           }}
         />
         <button
           type="button"
-          onClick={handleSearch}
+          onClick={() => handleSearch()}
           disabled={loading}
           className="rounded border border-blue-300 px-3 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
         >

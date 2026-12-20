@@ -2,11 +2,12 @@
 
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 interface SellerSearchCardProps {
   searchName: string;
   onSearchChange: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (term?: string) => void;
   isLoading: boolean;
   resultCount: number;
   onCreateClick?: () => void;
@@ -30,6 +31,9 @@ export function SellerSearchCard({
             placeholder="판매자명 검색"
             value={searchName}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (isEnterKey(e) && !isLoading) onSearch(e.currentTarget.value);
+            }}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
           />
         </div>
@@ -48,7 +52,7 @@ export function SellerSearchCard({
               판매자 추가
             </button>
             <Button
-              onClick={onSearch}
+              onClick={() => onSearch()}
               disabled={isLoading}
             >
               {isLoading ? '검색 중...' : '검색'}

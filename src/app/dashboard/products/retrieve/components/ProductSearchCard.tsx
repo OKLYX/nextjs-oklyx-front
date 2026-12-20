@@ -1,9 +1,9 @@
 'use client';
 
-import type { KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 /**
  * 상품 목록(상품조회) 조회 조건 카드.
@@ -38,11 +38,6 @@ interface ProductSearchCardProps {
   onSearch: (term?: string) => void;
   isLoading: boolean;
   resultCount: number;
-}
-
-/** 물리 키 기준 Enter 판정. IME 가 먹은 Enter(`key === 'Process'`, keyCode 229)까지 포함한다. */
-function isEnterKey(e: KeyboardEvent<HTMLInputElement>): boolean {
-  return e.key === 'Enter' || e.code === 'Enter' || e.code === 'NumpadEnter';
 }
 
 export function ProductSearchCard({

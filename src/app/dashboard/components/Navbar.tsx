@@ -111,7 +111,7 @@ export function Navbar({ collapsible = false, pinned = false }: NavbarProps) {
       open: isSalesProductsOpen,
       toggle: toggleSalesProductsMenu,
       items: [
-        { href: ROUTES.MASTER_PRODUCTS, label: '판매상품 마스터' },
+        { href: ROUTES.MASTER_PRODUCTS, label: '판매상품 마스터 조회' },
         { href: ROUTES.MASTER_PRODUCT_NEW, label: '판매상품 마스터 등록' },
         { href: ROUTES.SALES_PRODUCTS_RETRIEVE, label: '판매상품 조회' },
         { href: ROUTES.MARGIN_POLICIES, label: '마진 프리셋' },
