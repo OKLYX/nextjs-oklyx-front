@@ -188,6 +188,14 @@ export class MasterProductUseCase {
     return this.repository.releasePreview(masterIds);
   }
 
+  stopSale(masterIds: number[]): Promise<MasterStockBatchResponse> {
+    return this.repository.stopSale(masterIds);
+  }
+
+  resumeSale(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse> {
+    return this.repository.resumeSale(masterIds, reviveChannelPauses);
+  }
+
   releaseChannelSoldOut(id: number, listingId: number): Promise<MasterStockResult> {
     return this.repository.releaseChannelSoldOut(id, listingId);
   }

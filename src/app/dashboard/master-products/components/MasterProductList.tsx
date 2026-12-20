@@ -32,12 +32,13 @@ import {
   type MasterListQuery,
   type StockTab,
 } from '../masterListQuery';
-import { soldOutChannelsText, STOCK_STATE_CHANGED_MESSAGE } from '../masterStock';
+import { soldOutChannelsText, STOCK_STALE_ALERT, type StockStaleAction } from '../masterStock';
 import { MasterProductSearchCard } from './MasterProductSearchCard';
 import { MasterStockBadges } from './MasterStockBadges';
 import { MasterStockResultList } from './MasterStockResultList';
 import { SoldOutConfirmDialog } from './SoldOutConfirmDialog';
 import { ReleaseConfirmDialog } from './ReleaseConfirmDialog';
+import { SaleStopConfirmDialog } from './SaleStopConfirmDialog';
 
 /**
  * 판매상품 마스터 목록(서버 페이징·정렬·검색) + **생성** 모달 진입점 (83B / 111).
@@ -57,7 +58,7 @@ import { ReleaseConfirmDialog } from './ReleaseConfirmDialog';
  * 재조회해야 하는 경로(**같은 조건으로 다시 [검색]**, 삭제 후, 기본 상태에서의 생성)는
  * `reloadTick` 을 올려 강제한다. 앞의 둘은 `updateQuery` 안에서 자동으로 처리된다.
  *
- * FEATURE_2612_03 · 2612_04: row checkboxes; the stock tab (URL `stock`) decides the bulk button — 「판매 중」 · 「일부 품절」 [품절 처리], 「품절」 [품절 해제], 「전체」 none (D3); current page only (D6 · D7); badges = MasterStockBadges.
+ * FEATURE_2612_03 · 2612_04: row checkboxes; the stock tab (URL `stock`) decides the bulk buttons — 「판매 중」 · 「일부 품절」 [품절 처리] [판매 중지], 「품절」 [품절 해제] [판매 중지], 「판매 중지」 [판매 재개], 「전체」 none (FEATURE_2612_17 / D6 · D11); current page only (D6 · D7); badges = MasterStockBadges.
  * FEATURE_2612_16: the page-size and sort selects sit at the right end of the 「선택 N개」 row and apply at once (D11 · D12); a PARTIAL row names its sold-out channels (D6). ❌ Do not hardcode the select options — map PAGE_SIZES / SORT_OPTIONS.
  */
 export function MasterProductList() {
@@ -93,7 +94,8 @@ export function MasterProductList() {
   const [soldOutOpen, setSoldOutOpen] = useState(false);
   const [counts, setCounts] = useState<MasterStockStateCounts | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
-  const [staleOpen, setStaleOpen] = useState(false);
+  const [saleStopOpen, setSaleStopOpen] = useState(false);
+  const [staleAction, setStaleAction] = useState<StockStaleAction | null>(null);
 
 
   /**
@@ -306,6 +308,26 @@ export function MasterProductList() {
             품절 해제
           </Button>
         )}
+        {(stock === 'IN_STOCK' || stock === 'PARTIAL' || stock === 'SOLD_OUT') && (
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={() => setSaleStopOpen(true)}
+            disabled={selected.size === 0}
+          >
+            판매 중지
+          </Button>
+        )}
+        {stock === 'STOPPED' && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setReleaseOpen(true)}
+            disabled={selected.size === 0}
+          >
+            판매 재개
+          </Button>
+        )}
         <div className="ml-auto flex items-center gap-2">
           <select
             value={size}
@@ -503,10 +525,31 @@ export function MasterProductList() {
         onClose={() => setSoldOutOpen(false)}
       />
 
+      <SaleStopConfirmDialog
+        isOpen={saleStopOpen}
+        masters={selectedMasters}
+        useCase={useCase}
+        onDone={(results) => {
+          setStockResults(results);
+          setSaleStopOpen(false);
+          reloadCurrent();
+        }}
+        onStale={() => {
+          setSaleStopOpen(false);
+          setStaleAction('STOP');
+        }}
+        onError={(message) => {
+          setSaleStopOpen(false);
+          setError(message);
+        }}
+        onClose={() => setSaleStopOpen(false)}
+      />
+
       <ReleaseConfirmDialog
         isOpen={releaseOpen}
         masters={selectedMasters}
         turnOffActualProducts={false}
+        resume={stock === 'STOPPED'}
         useCase={useCase}
         onDone={(results) => {
           setStockResults(results);
@@ -515,7 +558,7 @@ export function MasterProductList() {
         }}
         onStale={() => {
           setReleaseOpen(false);
-          setStaleOpen(true);
+          setStaleAction(stock === 'STOPPED' ? 'RESUME' : 'RELEASE');
         }}
         onError={(message) => {
           setReleaseOpen(false);
@@ -525,12 +568,12 @@ export function MasterProductList() {
       />
 
       <ConfirmDialog
-        isOpen={staleOpen}
-        title="품절 해제"
-        message={STOCK_STATE_CHANGED_MESSAGE}
+        isOpen={staleAction !== null}
+        title={STOCK_STALE_ALERT[staleAction ?? 'RELEASE'].title}
+        message={STOCK_STALE_ALERT[staleAction ?? 'RELEASE'].message}
         confirmText="새로 불러오기"
         onConfirm={() => {
-          setStaleOpen(false);
+          setStaleAction(null);
           reloadCurrent();
         }}
       />

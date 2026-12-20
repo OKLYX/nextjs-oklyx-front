@@ -35,6 +35,7 @@ interface OrderMasterSoldOutAskProps {
  *
  * ⚠️ Bump `askKey` only for a succeeded cancel with a sold-out reason (`isSoldOutCancelReason`).
  * ⚠️ `onDetailRead` must be stable (pass the `setDetail` setter) — it is an effect dependency.
+ * ⚠️ A stopped master is not asked either (FEATURE_2612_17 / D18).
  * ❌ Do not call the sold-out API here — SoldOutConfirmDialog runs E1.
  */
 export function OrderMasterSoldOutAsk({ askKey, orderLineId, orderUseCase, onDetailRead }: OrderMasterSoldOutAskProps) {
@@ -56,7 +57,7 @@ export function OrderMasterSoldOutAsk({ askKey, orderLineId, orderUseCase, onDet
         onDetailRead(detail);
         const lineMaster = detail.lineMasters.find((lm) => lm.orderLineId === orderLineId);
         if (lineMaster?.masterProductId == null) return;
-        if (lineMaster.masterStockState === 'SOLD_OUT') return;
+        if (lineMaster.masterStockState === 'SOLD_OUT' || lineMaster.masterStockState === 'STOPPED') return;
         const master = await masterUseCase.getById(lineMaster.masterProductId);
         if (alive) setAskMaster(master);
       } catch {

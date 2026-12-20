@@ -54,11 +54,12 @@ export const STOCK_MODE_LONG_LABEL: Record<MasterStockMode, string> = {
   ACTUAL: '실제 재고 모드',
 };
 
-/** FEATURE_2612_13 / D23 · FEATURE_2612_16 / D20: the computed sold-out state of a master. */
+/** FEATURE_2612_13 / D23 · FEATURE_2612_16 / D20 · FEATURE_2612_17 / D8: the computed state of a master. */
 export const STOCK_STATE_LABEL: Record<MasterStockState, string> = {
   IN_STOCK: '판매 중',
   PARTIAL: '일부 품절',
   SOLD_OUT: '품절',
+  STOPPED: '판매 중지',
 };
 
 /** FEATURE_2612_16 / D6: the sold-out channels of a list row, e.g. 「품절 채널: 쿠팡 · 판매자A (옵션 3개 중 1개)」; null when there is none. */
@@ -93,13 +94,17 @@ export function componentStockText(c: MasterComponent): string | null {
   return sellers.map((s) => `${s.sellerName} ${s.unitStock}개`).join(' · ');
 }
 
-/** FEATURE_2612_13 / T2 · D48: the stock-left warning above a sold-out confirm; null when nothing is left. */
-export function stockWarningText(lines: StockWarningLine[]): string | null {
+/** FEATURE_2612_13 / T2 · D48: the stock-left warning above a sold-out or sale-stop confirm (FEATURE_2612_17 / D15); null when nothing is left. */
+export function stockWarningText(
+  lines: StockWarningLine[],
+  action: 'SOLD_OUT' | 'SALE_STOP' = 'SOLD_OUT',
+): string | null {
   if (lines.length === 0) return null;
   const parts = lines.map((l) =>
     l.sellerName ? `${l.productName} (${l.sellerName}) ${l.unitStock}개` : `${l.productName} ${l.unitStock}개`
   );
-  return `재고가 남아 있습니다 — ${parts.join(' · ')} 그래도 품절할까요?`;
+  const question = action === 'SALE_STOP' ? '그래도 판매를 중지할까요?' : '그래도 품절할까요?';
+  return `재고가 남아 있습니다 — ${parts.join(' · ')} ${question}`;
 }
 
 /** FEATURE_2612_13 / T5 · D67: the revive question of a release; null when no channel is paused. */
@@ -131,9 +136,18 @@ export function soldOutConfirmLines(masters: MasterProductResponse[]): string[] 
 /**
  * Lines of the release confirm dialog (FEATURE_2612_13 / T16 · D52) — [0] is the summary.
  * `turnOffActualProducts` = the D51 ② release: every master counts as ALWAYS_STOCKED.
+ * `resume` = the sale resume of stopped masters (FEATURE_2612_17 / D14) — only the first line differs.
  */
-export function releaseConfirmLines(masters: MasterProductResponse[], turnOffActualProducts: boolean): string[] {
-  const lines = [`고른 마스터 ${masters.length}개의 품절을 풀고 마켓에 바로 보냅니다`];
+export function releaseConfirmLines(
+  masters: MasterProductResponse[],
+  turnOffActualProducts: boolean,
+  resume: boolean,
+): string[] {
+  const lines = [
+    resume
+      ? `고른 마스터 ${masters.length}개를 다시 팔고 마켓에 바로 보냅니다`
+      : `고른 마스터 ${masters.length}개의 품절을 풀고 마켓에 바로 보냅니다`,
+  ];
   const actual = turnOffActualProducts ? 0 : masters.filter((m) => m.stockMode === 'ACTUAL').length;
   const always = masters.length - actual;
   if (always > 0) {
@@ -145,11 +159,38 @@ export function releaseConfirmLines(masters: MasterProductResponse[], turnOffAct
   return lines;
 }
 
-/** FEATURE_2612_04 / D25: the alert after a release refused with 409. */
+/** FEATURE_2612_17 / D14: the button and window title of a release — 「판매 재개」 for stopped masters, else 「품절 해제」. */
+export function releaseActionLabel(resume: boolean): string {
+  return resume ? '판매 재개' : '품절 해제';
+}
+
+/** FEATURE_2612_17 / D14: the body of the sale-stop confirm. */
+export function saleStopConfirmText(count: number): string {
+  return `고른 마스터 ${count}개의 판매를 중지하고 마켓에 재고 0 을 바로 보냅니다. [판매 재개] 를 누를 때까지 다시 팔리지 않습니다.`;
+}
+
+/** FEATURE_2612_17 / D12: shown where the sold-out buttons are hidden on a stopped master. */
+export const SALE_STOPPED_MESSAGE = '판매 중지된 상품입니다. [판매 재개] 를 먼저 누르세요.';
+
+/** FEATURE_2612_04 / D25: the alert after a sold-out release refused with 409 (stop and resume = SALE_STATUS_CHANGED_MESSAGE). */
 export const STOCK_STATE_CHANGED_MESSAGE =
   '그 사이 품절 상태가 바뀐 마스터가 있어 아무것도 바꾸지 않았습니다. 새로 불러온 뒤 다시 골라 주세요.';
 
-/** FEATURE_2612_04 / R5: a release refused because the sold-out state moved (409). */
+/** FEATURE_2612_17 / D16: the alert after a sale stop or resume refused with 409. */
+export const SALE_STATUS_CHANGED_MESSAGE =
+  '그 사이 판매 상태가 바뀐 마스터가 있어 아무것도 바꾸지 않았습니다. 새로 불러온 뒤 다시 골라 주세요.';
+
+/** FEATURE_2612_17 / D16: the action a 409 refused — decides the reload alert. */
+export type StockStaleAction = 'RELEASE' | 'STOP' | 'RESUME';
+
+/** FEATURE_2612_17 / D16: title and text of the reload alert per refused action. */
+export const STOCK_STALE_ALERT: Record<StockStaleAction, { title: string; message: string }> = {
+  RELEASE: { title: '품절 해제', message: STOCK_STATE_CHANGED_MESSAGE },
+  STOP: { title: '판매 중지', message: SALE_STATUS_CHANGED_MESSAGE },
+  RESUME: { title: '판매 재개', message: SALE_STATUS_CHANGED_MESSAGE },
+};
+
+/** FEATURE_2612_04 / R5 · FEATURE_2612_17 / D16: a release, stop or resume refused because the state moved (409). */
 export function isStockStateChanged(e: unknown): boolean {
   return axios.isAxiosError(e) && e.response?.status === 409;
 }

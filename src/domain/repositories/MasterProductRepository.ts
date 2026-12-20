@@ -86,11 +86,13 @@ export interface MasterProductRepository {
     id: number,
     data?: ShippingForceApplyRequest,
   ): Promise<ShippingForceApplyResponse>;
-  // FEATURE_2612_03 · 2612_13: sold-out / release, channel pause, product actual stock and sale pause endpoints.
+  // FEATURE_2612_03 · 2612_13 · 2612_17: sold-out / release, sale stop / resume, channel pause, product actual stock and sale pause endpoints.
   soldOut(masterIds: number[]): Promise<MasterStockBatchResponse>;
   soldOutPreview(masterIds: number[]): Promise<SoldOutPreviewResponse>;
   releaseSoldOut(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse>;
   releasePreview(masterIds: number[]): Promise<ReleasePreviewResponse>;
+  stopSale(masterIds: number[]): Promise<MasterStockBatchResponse>;
+  resumeSale(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse>;
   releaseChannelSoldOut(id: number, listingId: number): Promise<MasterStockResult>;
   pauseChannel(id: number, listingId: number): Promise<MasterStockResult>;
   actualStockOnPreview(productIds: number[]): Promise<ActualStockOnPreviewResponse>;

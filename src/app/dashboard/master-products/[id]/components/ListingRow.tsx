@@ -140,6 +140,8 @@ interface ListingRowProps {
   oneOption: boolean;
   /** FEATURE_2612_03: the master's stock mode (null while loading) — handed to `CellActions`. */
   stockMode: MasterStockMode | null;
+  /** FEATURE_2612_17 / D12: the master is stopped — the stock window hides its top button. */
+  saleStopped: boolean;
 }
 
 /**
@@ -177,6 +179,7 @@ export function ListingRow({
   onPickPlatformCategory,
   oneOption,
   stockMode,
+  saleStopped,
 }: ListingRowProps) {
   const [expanded, setExpanded] = useState(false);
   const status = cellStatus(cell);
@@ -357,6 +360,7 @@ export function ListingRow({
             }}
             oneOption={oneOption}
             stockMode={stockMode}
+            saleStopped={saleStopped}
           />
         )}
       </div>

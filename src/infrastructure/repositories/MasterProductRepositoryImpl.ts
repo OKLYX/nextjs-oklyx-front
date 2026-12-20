@@ -260,6 +260,18 @@ export class MasterProductRepositoryImpl implements MasterProductRepository {
     return response.data.data;
   }
 
+  // FEATURE_2612_17 / D3: stop the sale of the selected masters — 0 goes to the markets.
+  async stopSale(masterIds: number[]): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post(`${base}/sale-stop`, { masterIds });
+    return response.data.data;
+  }
+
+  // FEATURE_2612_17 / D19: resume the stopped masters — the sold-out release runs with it.
+  async resumeSale(masterIds: number[], reviveChannelPauses: boolean): Promise<MasterStockBatchResponse> {
+    const response = await axiosInstance.post(`${base}/sale-resume`, { masterIds, reviveChannelPauses });
+    return response.data.data;
+  }
+
   // FEATURE_2612_13: channel release / resume, no body (E6).
   async releaseChannelSoldOut(id: number, listingId: number): Promise<MasterStockResult> {
     const response = await axiosInstance.post(`${base}/${id}/channels/${listingId}/sold-out/release`);

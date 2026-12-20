@@ -112,11 +112,19 @@ import {
 } from './BulkApprovalRefreshDialog';
 import { MARKET_OPTION_LOCK_REASON } from './ListingDetailPanel';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
-import { isStockStateChanged, ORDER_CANCEL_REQUESTED_TAG, STOCK_STATE_CHANGED_MESSAGE } from '@/app/dashboard/master-products/masterStock';
+import {
+  isStockStateChanged,
+  ORDER_CANCEL_REQUESTED_TAG,
+  releaseActionLabel,
+  SALE_STOPPED_MESSAGE,
+  STOCK_STALE_ALERT,
+  type StockStaleAction,
+} from '@/app/dashboard/master-products/masterStock';
 import { MasterStockResultList } from '../../components/MasterStockResultList';
 import { MasterStockPanel } from './MasterStockPanel';
 import { ReleaseModeDialog, type ReleaseModeChoice } from './ReleaseModeDialog';
 import { SoldOutConfirmDialog } from '../../components/SoldOutConfirmDialog';
+import { SaleStopConfirmDialog } from '@/app/dashboard/master-products/components/SaleStopConfirmDialog';
 import { ActualStockPickDialog } from './ActualStockPickDialog';
 import { ActualStockOnDialog } from '@/app/dashboard/master-products/components/ActualStockOnDialog';
 import { ReleaseConfirmDialog } from '../../components/ReleaseConfirmDialog';
@@ -145,7 +153,7 @@ interface CoverageMatrixProps {
  *
  * ⚠️ The far right of the header has [마스터 삭제] (hard delete, 2609_72). On success this screen is gone, so it
  * **`replace`s to the list state the user came from** (`listReturnHref`) — a failure stays here with a banner.
- * FEATURE_2612_03 · 2612_04: one sold-out button sits just left of it — [품절 해제] when every option is 0, else [품절 처리] (D5); [마스터 삭제] stays last.
+ * FEATURE_2612_03 · 2612_04 · 2612_17: left of it sit the sold-out button ([품절 해제] when sold out, else [품절 처리]) and [판매 중지]; a stopped master shows [판매 재개] alone (D11). [마스터 삭제] stays last.
  */
 /**
  * Why a channel cannot be made for a seller without outbound/return places (user decision 2026-08-28) — the same
@@ -459,14 +467,15 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // FEATURE_2612_03 · 2612_04: the one header sold-out button of this master (D5) and its release-mode chooser (D6).
+  // FEATURE_2612_03 · 2612_04 · 2612_17: the header stock buttons of this master (D11) and the release-mode chooser (D6).
   const [stockBusy, setStockBusy] = useState(false);
   const [stockResults, setStockResults] = useState<MasterStockResult[] | null>(null);
   const [soldOutOpen, setSoldOutOpen] = useState(false);
   const [releaseConfirmOpen, setReleaseConfirmOpen] = useState(false);
   const [releaseTurnOff, setReleaseTurnOff] = useState(false);
   const [releaseModeOpen, setReleaseModeOpen] = useState(false);
-  const [staleOpen, setStaleOpen] = useState(false);
+  const [saleStopOpen, setSaleStopOpen] = useState(false);
+  const [staleAction, setStaleAction] = useState<StockStaleAction | null>(null);
   // FEATURE_2612_12 / D12 · D13: the header [실제 재고로 관리] → pick → turn-on; its result shows in the stock panel.
   const [actualPickOpen, setActualPickOpen] = useState(false);
   const [actualOnIds, setActualOnIds] = useState<number[] | null>(null);
@@ -1224,18 +1233,20 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
     }
   };
 
-  // FEATURE_2612_13 / D51 · R16: an ALWAYS_STOCKED master releases at once (E2); an ACTUAL master picks 「실제 재고」 (E2) or 「상시 입고」 (turn its actual products off, E11).
+  // FEATURE_2612_13 / D51 · R16: an ALWAYS_STOCKED master releases at once (E2); an ACTUAL master picks 「실제 재고」 (E2) or 「상시 입고」 (turn its actual products off, E11). A stopped master takes the same path through resumeSale (FEATURE_2612_17 / D19).
   const handleReleaseAlways = async () => {
     if (master === null || stockBusy) return;
     setStockBusy(true);
     setError('');
     try {
-      const res = await masterUseCase.releaseSoldOut([masterId], false);
+      const res = saleStopped
+        ? await masterUseCase.resumeSale([masterId], false)
+        : await masterUseCase.releaseSoldOut([masterId], false);
       setStockResults(res.results);
       void load();
     } catch (e: unknown) {
-      if (isStockStateChanged(e)) setStaleOpen(true);
-      else setError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      if (isStockStateChanged(e)) setStaleAction(saleStopped ? 'RESUME' : 'RELEASE');
+      else setError(extractErrorMessage(e, `${releaseActionLabel(saleStopped)}에 실패했습니다.`));
     } finally {
       setStockBusy(false);
     }
@@ -1248,6 +1259,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   };
 
   const masterSoldOut = master !== null && master.stockState === 'SOLD_OUT';
+  const saleStopped = master !== null && master.stockState === 'STOPPED';
 
   // Channel shipping override saved (75): patch just this cell's generated data in
   // place (holds the new shippingOverride) — no full reload, so thumbnails don't reflash.
@@ -1389,10 +1401,11 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                 실제 재고로 관리
               </button>
             )}
+            {saleStopped && <span className="self-center text-sm text-gray-500">{SALE_STOPPED_MESSAGE}</span>}
             <button
               type="button"
               onClick={
-                masterSoldOut
+                masterSoldOut || saleStopped
                   ? master.stockMode === 'ALWAYS_STOCKED'
                     ? () => void handleReleaseAlways()
                     : () => setReleaseModeOpen(true)
@@ -1402,8 +1415,25 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
               title={master === null ? '마스터를 불러오는 중입니다' : undefined}
               className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
             >
-              {stockBusy ? <Spinner label="처리 중..." /> : masterSoldOut ? '품절 해제' : '품절 처리'}
+              {stockBusy ? (
+                <Spinner label="처리 중..." />
+              ) : masterSoldOut || saleStopped ? (
+                releaseActionLabel(saleStopped)
+              ) : (
+                '품절 처리'
+              )}
             </button>
+            {!saleStopped && (
+              <button
+                type="button"
+                onClick={() => setSaleStopOpen(true)}
+                disabled={master === null || stockBusy || busy}
+                title={master === null ? '마스터를 불러오는 중입니다' : undefined}
+                className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+              >
+                판매 중지
+              </button>
+            )}
             {/* 마스터 삭제(2609_72) — 물품 상세와 같은 자리다: 상세 머리말 오른쪽 끝, 파괴적 액션이
                 맨 마지막. 🔴 이 화면의 삭제 버튼은 이 하나뿐이다(섹션마다 두 번째 삭제를 만들지 말 것).
                 ⚠️ `master` 가 실리기 전에는 누르지 못한다 — 확인창이 옵션·구성상품 **건수**를 말해야
@@ -1615,8 +1645,29 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         onClose={() => setSoldOutOpen(false)}
       />
 
+      <SaleStopConfirmDialog
+        isOpen={saleStopOpen}
+        masters={master ? [master] : []}
+        useCase={masterUseCase}
+        onDone={(results) => {
+          setStockResults(results);
+          setSaleStopOpen(false);
+          void load();
+        }}
+        onStale={() => {
+          setSaleStopOpen(false);
+          setStaleAction('STOP');
+        }}
+        onError={(message) => {
+          setSaleStopOpen(false);
+          setError(message);
+        }}
+        onClose={() => setSaleStopOpen(false)}
+      />
+
       <ReleaseModeDialog
         isOpen={releaseModeOpen}
+        resume={saleStopped}
         onPick={handlePickReleaseMode}
         onClose={() => setReleaseModeOpen(false)}
       />
@@ -1625,6 +1676,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         isOpen={releaseConfirmOpen}
         masters={master ? [master] : []}
         turnOffActualProducts={releaseTurnOff}
+        resume={saleStopped}
         useCase={masterUseCase}
         onDone={(results) => {
           setStockResults(results);
@@ -1633,7 +1685,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
         }}
         onStale={() => {
           setReleaseConfirmOpen(false);
-          setStaleOpen(true);
+          setStaleAction(saleStopped ? 'RESUME' : 'RELEASE');
         }}
         onError={(message) => {
           setReleaseConfirmOpen(false);
@@ -1643,12 +1695,12 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
       />
 
       <ConfirmDialog
-        isOpen={staleOpen}
-        title="품절 해제"
-        message={STOCK_STATE_CHANGED_MESSAGE}
+        isOpen={staleAction !== null}
+        title={STOCK_STALE_ALERT[staleAction ?? 'RELEASE'].title}
+        message={STOCK_STALE_ALERT[staleAction ?? 'RELEASE'].message}
         confirmText="새로 불러오기"
         onConfirm={() => {
-          setStaleOpen(false);
+          setStaleAction(null);
           void load();
         }}
       />
@@ -1901,6 +1953,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                       onPickPlatformCategory={setRowPickerPlatform}
                       oneOption={isCoupangOneOption(row.platform, cell, isBundle)}
                       stockMode={master?.stockMode ?? null}
+                      saleStopped={saleStopped}
                     />
                   ))}
                 </section>
