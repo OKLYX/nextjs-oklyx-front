@@ -238,13 +238,13 @@ export function InquiryContainer() {
     [sorted, currentPage]
   );
 
-  const handleSearch = () => {
+  const handleSearch = (term?: string) => {
     void fetchInquiries({
       type: selectedType,
       accountId: selectedAccountId,
       sellerId: selectedSellerId,
       period: selectedPeriod,
-      keyword: searchTerm,
+      keyword: term ?? searchTerm,
     });
   };
 

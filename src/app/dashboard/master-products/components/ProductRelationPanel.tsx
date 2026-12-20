@@ -9,6 +9,7 @@ import { purchasePlaceNames, type Product } from '@/domain/entities/Product';
 import { getProductThumbUrl } from '@/infrastructure/utils/imageUrl';
 import { formatKrw } from '@/infrastructure/utils/money';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { toast } from '@/infrastructure/stores/toastStore';
 import { ROUTES } from '@/config/routes';
 import { Card } from '@/presentation/components/ui/Card';
@@ -117,8 +118,8 @@ export function ProductRelationPanel({
     setView({ kind: 'detail', product });
   };
 
-  const runSearch = async () => {
-    const query = searchInput.trim();
+  const runSearch = async (term?: string) => {
+    const query = (term ?? searchInput).trim();
     if (!query) return;
     setSearching(true);
     setSearchError('');
@@ -211,9 +212,9 @@ export function ProductRelationPanel({
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (isEnterKey(e)) {
                       e.preventDefault();
-                      void runSearch();
+                      void runSearch(e.currentTarget.value);
                     }
                   }}
                 />

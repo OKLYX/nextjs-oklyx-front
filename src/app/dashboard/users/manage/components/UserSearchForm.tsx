@@ -2,6 +2,7 @@
 
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 interface UserSearchFormProps {
   nameSearch: string;
@@ -9,7 +10,7 @@ interface UserSearchFormProps {
   isLoading: boolean;
   onNameChange: (value: string) => void;
   onEmailChange: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (terms?: { name?: string; email?: string }) => void;
 }
 
 export function UserSearchForm({
@@ -20,12 +21,6 @@ export function UserSearchForm({
   onEmailChange,
   onSearch,
 }: UserSearchFormProps) {
-  const handleKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Enter') {
-      onSearch();
-    }
-  };
-
   return (
     <Card>
       <div className="space-y-4">
@@ -39,7 +34,9 @@ export function UserSearchForm({
               type="text"
               value={nameSearch}
               onChange={(e) => onNameChange(e.target.value)}
-              onKeyDown={handleKeyDown}
+              onKeyDown={(e) => {
+                if (isEnterKey(e)) onSearch({ name: e.currentTarget.value });
+              }}
               placeholder="이름을 입력하세요"
               disabled={isLoading}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:bg-gray-100 disabled:cursor-not-allowed"
@@ -55,7 +52,9 @@ export function UserSearchForm({
               type="email"
               value={emailSearch}
               onChange={(e) => onEmailChange(e.target.value)}
-              onKeyDown={handleKeyDown}
+              onKeyDown={(e) => {
+                if (isEnterKey(e)) onSearch({ email: e.currentTarget.value });
+              }}
               placeholder="이메일을 입력하세요"
               disabled={isLoading}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none disabled:bg-gray-100 disabled:cursor-not-allowed"
@@ -65,7 +64,7 @@ export function UserSearchForm({
 
         <div className="flex justify-end pt-2">
           <Button
-            onClick={onSearch}
+            onClick={() => onSearch()}
             disabled={isLoading}
           >
             {isLoading ? '조회 중...' : '조회'}

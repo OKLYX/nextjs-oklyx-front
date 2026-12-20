@@ -10,6 +10,7 @@ import { Spinner } from '@/presentation/components/Spinner';
 import { ROUTES } from '@/config/routes';
 import { toast } from '@/infrastructure/stores/toastStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { ListingRegistrationUseCase } from '@/application/usecases/ListingRegistrationUseCase';
 import { ListingRegistrationRepositoryImpl } from '@/infrastructure/repositories/ListingRegistrationRepositoryImpl';
 import { SellerUseCase } from '@/application/usecases/SellerUseCase';
@@ -241,9 +242,10 @@ export function MasterFromChannelForm() {
   );
 
   /** 상품 ID 를 고쳐 다시 조회하면 이전 결과·물품 선택·마스터 후보를 함께 버린다. */
-  const handleLookup = async () => {
-    if (sellerId === '' || productId.trim() === '' || looking) return;
-    const target = { sellerId, platform, platformProductId: productId.trim() };
+  const handleLookup = async (term?: string) => {
+    const lookupId = (term ?? productId).trim();
+    if (sellerId === '' || lookupId === '' || looking) return;
+    const target = { sellerId, platform, platformProductId: lookupId };
     const seq = ++lookupSeq.current;
     setLooking(true);
     setCandidateLoading(false);
@@ -328,8 +330,8 @@ export function MasterFromChannelForm() {
     void refreshOverlap(next);
   };
 
-  const handleProductSearch = async () => {
-    const query = productSearchInput.trim();
+  const handleProductSearch = async (term?: string) => {
+    const query = (term ?? productSearchInput).trim();
     if (query === '' || productSearching) return;
     setProductSearching(true);
     try {
@@ -342,8 +344,8 @@ export function MasterFromChannelForm() {
     }
   };
 
-  const handleMasterSearch = async () => {
-    const query = masterSearchInput.trim();
+  const handleMasterSearch = async (term?: string) => {
+    const query = (term ?? masterSearchInput).trim();
     if (query === '' || masterSearching) return;
     setMasterSearching(true);
     setMasterSearchError('');
@@ -520,9 +522,9 @@ export function MasterFromChannelForm() {
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (isEnterKey(e)) {
                   e.preventDefault();
-                  void handleLookup();
+                  void handleLookup(e.currentTarget.value);
                 }
               }}
             />
@@ -608,9 +610,9 @@ export function MasterFromChannelForm() {
                 value={productSearchInput}
                 onChange={(e) => setProductSearchInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (isEnterKey(e)) {
                     e.preventDefault();
-                    void handleProductSearch();
+                    void handleProductSearch(e.currentTarget.value);
                   }
                 }}
               />
@@ -667,9 +669,9 @@ export function MasterFromChannelForm() {
                   value={masterSearchInput}
                   onChange={(e) => setMasterSearchInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (isEnterKey(e)) {
                       e.preventDefault();
-                      void handleMasterSearch();
+                      void handleMasterSearch(e.currentTarget.value);
                     }
                   }}
                 />

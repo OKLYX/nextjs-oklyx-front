@@ -6,6 +6,7 @@ import { QuantityStepper } from '@/presentation/components/QuantityStepper';
 import { ListingRegistrationUseCase } from '@/application/usecases/ListingRegistrationUseCase';
 import { ListingRegistrationRepositoryImpl } from '@/infrastructure/repositories/ListingRegistrationRepositoryImpl';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import type { ImportPreviewResponse } from '@/domain/entities/ListingRegistrationEntity';
 import type { MasterOptionResponse } from '@/domain/entities/MasterProductEntity';
 import { Button } from '@/presentation/components/ui/Button';
@@ -185,7 +186,10 @@ export function ImportCoupangProductModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialProductId, useCase, masterId, sellerId, platform]);
 
-  const handleLookup = async () => {
+  const handleLookup = async (term?: string) => {
+    const lookupId = (term ?? productId).trim();
+    if (lookupId === '' || busy || initialProductId != null) return;
+    if (term !== undefined) setProductId(term);
     setBusy(true);
     setError('');
     // 상품 ID 를 고쳐 다시 조회하면 이전 결과·입력값을 함께 버린다.
@@ -195,7 +199,7 @@ export function ImportCoupangProductModal({
       const res = await useCase.importPreview(masterId, {
         sellerId,
         platform,
-        platformProductId: productId.trim(),
+        platformProductId: lookupId,
       });
       setPreview(res);
       setDraft(buildDraft(res, masterOptions));
@@ -284,10 +288,13 @@ export function ImportCoupangProductModal({
           className="w-48 rounded border border-gray-300 px-2 py-1 text-sm text-gray-900 disabled:bg-gray-100"
           value={productId}
           onChange={(e) => setProductId(e.target.value)}
+          onKeyDown={(e) => {
+            if (isEnterKey(e)) void handleLookup(e.currentTarget.value);
+          }}
         />
         <button
           type="button"
-          onClick={handleLookup}
+          onClick={() => void handleLookup()}
           disabled={productId.trim() === '' || busy || initialProductId != null}
           className="flex items-center gap-1 rounded border border-blue-300 px-3 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
         >

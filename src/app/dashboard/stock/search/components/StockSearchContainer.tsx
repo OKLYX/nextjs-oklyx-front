@@ -124,7 +124,7 @@ export function StockSearchContainer() {
         isLoading={isLoading}
         onKeywordChange={setKeyword}
         onSellerChange={setSellerId}
-        onSearch={() => loadBalances()}
+        onSearch={(term) => loadBalances(term)}
       />
 
       {error && (

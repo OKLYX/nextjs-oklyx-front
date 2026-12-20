@@ -1,6 +1,7 @@
 'use client';
 
 import { Card } from '@/presentation/components/ui/Card';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { platformDisplayName } from '@/config/platforms';
 
 interface CommissionRateSearchCardProps {
@@ -9,7 +10,7 @@ interface CommissionRateSearchCardProps {
   searchCategory: string;
   onCategorySearchChange: (value: string) => void;
   platforms: string[];
-  onSearch: () => void;
+  onSearch: (term?: string) => void;
   isLoading: boolean;
   resultCount: number;
   hasSearched: boolean;
@@ -50,11 +51,14 @@ export function CommissionRateSearchCard({
             placeholder="카테고리명을 입력하세요"
             value={searchCategory}
             onChange={(e) => onCategorySearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (isEnterKey(e) && !isLoading) onSearch(e.currentTarget.value);
+            }}
             disabled={isLoading}
             className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
           />
           <button
-            onClick={onSearch}
+            onClick={() => onSearch()}
             disabled={isLoading}
             className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 font-medium"
           >

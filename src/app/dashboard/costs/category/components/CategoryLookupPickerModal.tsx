@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { Spinner } from '@/presentation/components/Spinner';
 import { CategoryTreeColumns, type TreeNode } from '@/presentation/components/CategoryTreeColumns';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import type { CategoryLookupUseCase } from '@/application/usecases/CategoryLookupUseCase';
 import type { CategorySuggestion } from '@/domain/entities/CategoryLookupEntity';
 import { Modal } from '@/presentation/components/ui/Modal';
@@ -82,8 +83,8 @@ export function CategoryLookupPickerModal({
     });
   };
 
-  const handleSearch = async () => {
-    const q = keyword.trim();
+  const handleSearch = async (term?: string) => {
+    const q = (term ?? keyword).trim();
     if (!q) return;
     setSearching(true);
     setSearchError('');
@@ -103,13 +104,14 @@ export function CategoryLookupPickerModal({
     onSelect(pendingLeaf);
   };
 
-  const handlePredict = async () => {
-    if (!productName.trim()) return;
+  const handlePredict = async (term?: string) => {
+    const name = (term ?? productName).trim();
+    if (!name) return;
     setPredictLoading(true);
     setPredictError('');
     setPredicted(true);
     try {
-      const data = await lookupUseCase.predict(platform, productName.trim());
+      const data = await lookupUseCase.predict(platform, name);
       setSuggestions(data);
     } catch (e) {
       setPredictError(extractErrorMessage(e, '추천 조회에 실패했습니다. 활성 계정을 확인하세요.'));
@@ -162,7 +164,7 @@ export function CategoryLookupPickerModal({
                   value={keyword}
                   onChange={(e) => setKeyword(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSearch();
+                    if (isEnterKey(e)) void handleSearch(e.currentTarget.value);
                   }}
                   placeholder="카테고리 이름 검색 (예: 사이드테이블)"
                   className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -241,7 +243,7 @@ export function CategoryLookupPickerModal({
                   value={productName}
                   onChange={(e) => setProductName(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handlePredict();
+                    if (isEnterKey(e)) void handlePredict(e.currentTarget.value);
                   }}
                   placeholder="상품명 입력 (예: 여성 운동화)"
                   className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"

@@ -28,13 +28,16 @@ export function UserManageContainer() {
     return new GetUsersUseCase(repository);
   }, []);
 
-  const handleSearch = async (page: number): Promise<void> => {
+  const handleSearch = async (
+    page: number,
+    terms?: { name?: string; email?: string }
+  ): Promise<void> => {
     setIsLoading(true);
     setError(null);
     try {
       const response = await getUsersUseCase.getUsers({
-        name: nameSearch || undefined,
-        email: emailSearch || undefined,
+        name: (terms?.name ?? nameSearch) || undefined,
+        email: (terms?.email ?? emailSearch) || undefined,
         page,
         size: 20,
       });
@@ -80,7 +83,7 @@ export function UserManageContainer() {
         isLoading={isLoading}
         onNameChange={setNameSearch}
         onEmailChange={setEmailSearch}
-        onSearch={() => handleSearch(0)}
+        onSearch={(terms) => handleSearch(0, terms)}
       />
       <UserTable
         users={users}

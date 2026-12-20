@@ -19,6 +19,7 @@ import { useToolPanelStore } from '@/infrastructure/stores/toolPanelStore';
 import { CLIP_MIME } from '@/domain/entities/ClipItem';
 import { newClipId } from '@/infrastructure/stores/clipboardStore';
 import { setSmallDragImage } from '@/infrastructure/utils/dragGhost';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { DragNotice } from '@/presentation/components/WideScreenOnly';
 import { useIsMobile } from '@/presentation/hooks/useIsMobile';
 import { MarketImagePreviewModal } from './MarketImagePreviewModal';
@@ -165,21 +166,23 @@ export function ChannelProductTool() {
     [channelUseCase, platform, sellerId],
   );
 
-  const handleLookup = useCallback(async () => {
-    if (sellerId === '' || trimmed === '' || looking) return;
+  const handleLookup = useCallback(async (term?: string) => {
+    const typed = (term ?? query).trim();
+    const lookupQuery = mode === 'id' ? typed.replace(/[^0-9]/g, '') : typed;
+    if (sellerId === '' || lookupQuery === '' || looking) return;
     setError('');
     setCandidates(null);
     setNextToken(null);
     setDetail(null);
 
     if (mode === 'id') {
-      await loadDetail(trimmed);
+      await loadDetail(lookupQuery);
       return;
     }
 
     setLooking(true);
     try {
-      const res = await channelUseCase.search(sellerId, platform, trimmed);
+      const res = await channelUseCase.search(sellerId, platform, lookupQuery);
       setCandidates(res.items);
       setNextToken(res.nextToken);
     } catch (e: unknown) {
@@ -187,7 +190,7 @@ export function ChannelProductTool() {
     } finally {
       setLooking(false);
     }
-  }, [channelUseCase, loadDetail, looking, mode, platform, sellerId, trimmed]);
+  }, [channelUseCase, loadDetail, looking, mode, platform, query, sellerId]);
 
   /** [더 보기] — 기존 목록에 덧붙인다(무한 스크롤 아님). */
   const handleMore = useCallback(async () => {
@@ -353,9 +356,9 @@ export function ChannelProductTool() {
                 setQuery(mode === 'name' ? e.target.value : e.target.value.replace(/[^0-9]/g, ''))
               }
               onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
+                if (!isEnterKey(e)) return;
                 e.preventDefault(); // 🔴 암묵적 제출 차단. 이 줄이 없으면 물품이 등록된다
-                if (!isLookupDisabled) void handleLookup();
+                void handleLookup(e.currentTarget.value);
               }}
             />
           </div>

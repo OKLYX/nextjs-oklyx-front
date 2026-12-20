@@ -7,6 +7,7 @@ import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { getImageUrl } from '@/infrastructure/utils/imageUrl';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import type { MasterProductUseCase } from '@/application/usecases/MasterProductUseCase';
 import { GetProductsUseCase } from '@/application/usecases/GetProductsUseCase';
 import { ProductRepositoryImpl } from '@/infrastructure/repositories/ProductRepositoryImpl';
@@ -121,8 +122,8 @@ export function MasterCompositionForm({
     [master.options, drafts],
   );
 
-  const handleProductSearch = async () => {
-    const q = productFilter.trim();
+  const handleProductSearch = async (term?: string) => {
+    const q = (term ?? productFilter).trim();
     if (!q) return;
     const seq = ++searchSeq.current;
     setProductHasSearched(true);
@@ -288,9 +289,9 @@ export function MasterCompositionForm({
               value={productFilter}
               onChange={(e) => setProductFilter(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (isEnterKey(e)) {
                   e.preventDefault();
-                  void handleProductSearch();
+                  void handleProductSearch(e.currentTarget.value);
                 }
               }}
             />
