@@ -140,7 +140,7 @@ export function shownQuantity(movement: StockMovement): number {
   return movement.ownQuantity ?? movement.quantity;
 }
 
-/** The success line after one ledger row was recorded (the intake · adjust form and the product detail share it). */
+/** The success line after the intake · adjust form recorded one ledger row (the product detail has its own, adjustAppliedText). */
 export function recordedMovementText(movement: StockMovement): string {
   return `${STOCK_MOVEMENT_TYPE_LABELS[movement.movementType]} ${movement.quantity} 기록됨 — ${movement.productName} / ${movement.sellerName}`;
 }

@@ -15,7 +15,6 @@ import type {
   MasterStockResult,
   ProductActualStockResponse,
 } from '@/domain/entities/MasterProductEntity';
-import { recordedMovementText } from '@/domain/entities/StockEntity';
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
@@ -25,16 +24,20 @@ import { STOCK_MODE_LABEL, STOCK_STATE_LABEL, SELLING_LABEL } from '../../../mas
 import { MasterStockResultList } from '../../../master-products/components/MasterStockResultList';
 import { ActualStockOnDialog } from '../../../master-products/components/ActualStockOnDialog';
 import { ProductSellerStockList } from './ProductSellerStockList';
-import { sellerStockRows, type SellerStockAdjustInput, type SellerStockRow } from './sellerStock';
+import { adjustAppliedText, sellerStockRows, type SellerStockAdjustInput, type SellerStockRow } from './sellerStock';
+
+/** The turn-off button and its confirm button (FEATURE_2612_15 D2). */
+const TURN_OFF_LABEL = '상시 입고 모드로 관리';
 
 interface ProductActualStockSectionProps {
   productId: number;
 }
 
 /**
- * The 「재고」 card of the product detail: the ledger balance per seller with an inline [조정] for every product
- * (FEATURE_2612_14 D1 · D2 · D14), and for an actual-stock product 「팔 수 있는 수량」, the method, the masters using it and
- * turn on / off (FEATURE_2612_13 / D32 · D34 · D31 · D79 ②).
+ * The 「재고」 card of the product detail: the stock mode of the product with the button to the other mode
+ * (FEATURE_2612_15 D1 · D2), the total and the ledger balance per seller with an inline [조정] for every product
+ * (FEATURE_2612_14 D1 · D2 · D14), and for an actual-stock product 「팔 수 있는 수량」, the method and the masters using it
+ * (FEATURE_2612_13 / D32 · D34 · D31 · D79 ②).
  *
  * **File**: src/app/dashboard/products/[id]/components/ProductActualStockSection.tsx
  *
@@ -45,7 +48,9 @@ interface ProductActualStockSectionProps {
  *
  * ⚠️ The number typed is a change (+n / −n) written as one ledger adjustment row; there is no field for the current
  * count or for 「팔 수 있는 수량」 (FEATURE_2612_14 D2 · D3).
- * ❌ Do not compute the stock or the affected masters here — E12 · E10 are the source.
+ * ⚠️ The mode shown is the product's own actualStock, not a master's stockMode.
+ * ❌ Do not compute the stock or the affected masters here — E12 · E10 are the source; 「전체 재고」 is only the sum of the
+ * lines shown (sellerStockTotal).
  */
 export function ProductActualStockSection({ productId }: ProductActualStockSectionProps) {
   const useCase = useMemo(() => new MasterProductUseCase(new MasterProductRepositoryImpl()), []);
@@ -125,12 +130,12 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
         ...(input.reasonNote !== '' ? { reasonNote: input.reasonNote } : {}),
         movedOn: toDateInput(new Date()),
       });
-      setAdjustMessage(recordedMovementText(movement));
+      setAdjustMessage(adjustAppliedText(movement));
       setAdjustSellerId(null);
       void load();
       openFillFlow([movement.id]);
     } catch (e: unknown) {
-      setAdjustError(extractErrorMessage(e, '재고 기록에 실패했습니다.'));
+      setAdjustError(extractErrorMessage(e, '재고 반영에 실패했습니다.'));
     } finally {
       setBusy(false);
     }
@@ -208,6 +213,21 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
 
   return (
     <Card title="재고" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="text-sm font-medium text-gray-900">
+          {data.actualStock ? '재고 관리 모드 : 실재고 관리중' : '재고 관리 모드 : 상시 입고 가능'}
+        </p>
+        {data.actualStock ? (
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleOffClick()}>
+            {TURN_OFF_LABEL}
+          </Button>
+        ) : (
+          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setOnOpen(true)}>
+            실제 재고로 관리
+          </Button>
+        )}
+      </div>
+
       {actionError && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
       {results && <MasterStockResultList results={results} onClose={() => setResults(null)} />}
       {adjustMessage && <p className="rounded bg-green-50 px-3 py-2 text-sm text-green-700">{adjustMessage}</p>}
@@ -221,7 +241,7 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
         onSubmit={(sellerId, input) => void handleAdjust(sellerId, input)}
       />
 
-      {data.actualStock ? (
+      {data.actualStock && (
         <>
           <div className="flex gap-2">
             {[false, true].map((perSeller) => (
@@ -263,19 +283,7 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
               <MasterLines masters={data.masters} />
             </div>
           )}
-
-          <div>
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleOffClick()}>
-              실제 재고 끄기
-            </Button>
-          </div>
         </>
-      ) : (
-        <div>
-          <Button size="sm" variant="secondary" disabled={busy} onClick={() => setOnOpen(true)}>
-            실제 재고로 관리
-          </Button>
-        </div>
       )}
 
       <ActualStockOnDialog
@@ -304,7 +312,7 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
         isOpen={offMasters !== null}
         title="실제 재고"
         message={<ChangedMasters masters={offMasters ?? []} showBecomesAlwaysStocked />}
-        confirmText="실제 재고 끄기"
+        confirmText={TURN_OFF_LABEL}
         onConfirm={() => void handleOffConfirm()}
         onCancel={() => setOffMasters(null)}
         isDangerous
