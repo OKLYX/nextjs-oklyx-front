@@ -21,7 +21,7 @@ export interface MasterComponent {
 
 // FEATURE_2612_03 / D17: how a master's stock is managed — 「상시 입고」 · 「실제 재고」.
 export type MasterStockMode = 'ALWAYS_STOCKED' | 'ACTUAL';
-export type MasterStockState = 'IN_STOCK' | 'PARTIAL' | 'SOLD_OUT';
+export type MasterStockState = 'IN_STOCK' | 'PARTIAL' | 'SOLD_OUT' | 'STOPPED';
 
 export interface MasterOptionItem {
   productId: number;
@@ -88,7 +88,7 @@ export interface MasterProductResponse {
   // FEATURE_2612_03: stock management mode and the unshipped shortage sum of the master (0 = none).
   stockMode: MasterStockMode;
   shortageUnits: number;
-  // FEATURE_2612_16 / D9: the sold-out state the server computes from the stored column and the channels.
+  // FEATURE_2612_16 / D9 · FEATURE_2612_17 / D8: the state the server computes — STOPPED first, then the stored column and the channels.
   stockState: MasterStockState | null;
   // FEATURE_2612_16 / D6: list only — channels of a PARTIAL master with a sold-out option; null on getById and save responses.
   soldOutChannels?: SoldOutChannelLine[] | null;
@@ -113,7 +113,7 @@ export interface MasterStockFailure {
   message: string | null;
 }
 
-// FEATURE_2612_03: the outcome of one master's sold-out / release / actual stock change.
+// FEATURE_2612_03 · 2612_17: the outcome of one master's sold-out / release / sale stop / resume / actual stock change.
 export interface MasterStockResult {
   masterId: number;
   masterName: string;
@@ -124,7 +124,7 @@ export interface MasterStockResult {
   failures: MasterStockFailure[];
 }
 
-// FEATURE_2612_03: `POST /sold-out` · `POST /sold-out/release` — one result per master in request order.
+// FEATURE_2612_03 · 2612_17: `POST /sold-out` · `POST /sold-out/release` · `POST /sale-stop` · `POST /sale-resume` — one result per master in request order.
 export interface MasterStockBatchResponse {
   results: MasterStockResult[];
 }
@@ -250,11 +250,12 @@ export interface ActualStockCount {
   quantity: number;
 }
 
-// FEATURE_2612_13: `POST /api/admin/actual-stock/off` (E11) — `releaseMasterId` = the master of D51 ②.
+// FEATURE_2612_13: `POST /api/admin/actual-stock/off` (E11) — `releaseMasterId` = the master of D51 ②. releaseMasterState = the state this screen saw on it (FEATURE_2612_17 / D16).
 export interface ActualStockOffRequest {
   productIds: number[];
   releaseMasterId?: number | null;
   reviveChannelPauses?: boolean | null;
+  releaseMasterState?: 'SOLD_OUT' | 'STOPPED';
 }
 
 /**
@@ -532,6 +533,7 @@ export interface MasterStockStateCounts {
   inStock: number;
   partial: number;
   soldOut: number;
+  stopped: number;
 }
 
 // Spring `Page<MasterProductResponse>` — only the fields the UI reads.

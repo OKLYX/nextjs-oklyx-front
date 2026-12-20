@@ -17,6 +17,7 @@ import {
   STOCK_STATE_LABEL,
   channelPauseQuestion,
   isStockStateChanged,
+  releaseActionLabel,
   releaseConfirmLines,
 } from '../masterStock';
 
@@ -24,6 +25,7 @@ interface ReleaseConfirmDialogProps {
   isOpen: boolean;
   masters: MasterProductResponse[];
   turnOffActualProducts: boolean;
+  resume: boolean;
   useCase: MasterProductUseCase;
   onDone: (results: MasterStockResult[]) => void;
   onStale: () => void;
@@ -40,18 +42,20 @@ interface ReleaseConfirmDialogProps {
  *
  * **Usage**:
  * ```tsx
- * <ReleaseConfirmDialog isOpen={open} masters={[master]} turnOffActualProducts={turnOff} useCase={masterUseCase}
- *   onDone={handleDone} onStale={() => setStaleOpen(true)} onError={setError} onClose={() => setOpen(false)} />
+ * <ReleaseConfirmDialog isOpen={open} masters={[master]} turnOffActualProducts={turnOff} resume={false} useCase={masterUseCase}
+ *   onDone={handleDone} onStale={handleStale} onError={setError} onClose={() => setOpen(false)} />
  * ```
  *
  * ⚠️ `turnOffActualProducts` = the D51 ② choice of one master (`masters[0]`) — its actual products are turned off.
- * ⚠️ A 409 means the sold-out state moved meanwhile — `onStale` opens the reload alert.
+ * ⚠️ A 409 means the state moved meanwhile — `onStale` opens the reload alert.
+ * ⚠️ `resume` = stopped masters: the same flow through resumeSale, 「판매 재개」 texts (FEATURE_2612_17 / D19).
  * ❌ Do not build the texts here — they come from masterStock.ts.
  */
 export function ReleaseConfirmDialog({
   isOpen,
   masters,
   turnOffActualProducts,
+  resume,
   useCase,
   onDone,
   onStale,
@@ -99,6 +103,8 @@ export function ReleaseConfirmDialog({
     };
   }, [isOpen, idsKey, productsKey, turnOffActualProducts, useCase]);
 
+  const actionLabel = releaseActionLabel(resume);
+
   const run = async (revive: boolean) => {
     if (busy || !first) return;
     setBusy(true);
@@ -109,23 +115,22 @@ export function ReleaseConfirmDialog({
           productIds: actualProductIds,
           releaseMasterId: first.id,
           reviveChannelPauses: revive,
+          releaseMasterState: resume ? 'STOPPED' : 'SOLD_OUT',
         });
       } else {
-        res = await useCase.releaseSoldOut(
-          masters.map((m) => m.id),
-          revive,
-        );
+        const ids = masters.map((m) => m.id);
+        res = resume ? await useCase.resumeSale(ids, revive) : await useCase.releaseSoldOut(ids, revive);
       }
       onDone(res.results);
     } catch (e: unknown) {
       if (isStockStateChanged(e)) onStale();
-      else onError(extractErrorMessage(e, '품절 해제에 실패했습니다.'));
+      else onError(extractErrorMessage(e, `${actionLabel}에 실패했습니다.`));
     } finally {
       setBusy(false);
     }
   };
 
-  const lines = releaseConfirmLines(masters, turnOffActualProducts);
+  const lines = releaseConfirmLines(masters, turnOffActualProducts, resume);
   const becomeAlways = turnOffActualProducts
     ? offMasters.filter((m) => m.becomesAlwaysStocked && m.masterId !== first?.id)
     : [];
@@ -136,7 +141,7 @@ export function ReleaseConfirmDialog({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="품절 해제"
+      title={actionLabel}
       disableClose={busy}
       footer={
         <>
@@ -145,7 +150,7 @@ export function ReleaseConfirmDialog({
           </Button>
           {channelPauses.length === 0 ? (
             <Button onClick={() => void run(false)} disabled={disabled}>
-              품절 해제
+              {actionLabel}
             </Button>
           ) : (
             <>
