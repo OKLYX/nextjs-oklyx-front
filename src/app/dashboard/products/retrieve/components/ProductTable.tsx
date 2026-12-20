@@ -60,6 +60,14 @@ export function ProductTable({
       <span className="text-gray-900">{product.channelCount}</span>
     );
 
+  // On-hand sum of every seller (FEATURE_2612_14 D15): unknown is 「-」, a negative sum is shown as is in red.
+  const totalOnHand = (product: Product) =>
+    product.totalOnHand === undefined || product.totalOnHand === null ? (
+      <span className="text-gray-400">-</span>
+    ) : (
+      <span className={product.totalOnHand < 0 ? 'text-red-600' : 'text-gray-900'}>{product.totalOnHand}</span>
+    );
+
   // oclyx 내부 물품 id. 마켓의 「상품 ID」와 헷갈리지 않게 화면 용어는 「물품ID」.
   // 행 번호(순번)와 나란히 서므로 숫자 폭을 고정해 시각적으로 구분한다.
   const productId = (product: Product) => (
@@ -119,7 +127,7 @@ export function ProductTable({
   }
 
   // Narrow-screen cards (FEATURE_2610_31 D13 · D14 · D34 · D37): the app's product card — photo (tap = zoom),
-  // bold name, 「브랜드」 · 「Barcode」 · 「가격」 lines; the table's 「번호」 · 「물품ID」 · 「구매처」 · 「판매채널」 · 「상태」 · 「등록일」 at the
+  // bold name, 「브랜드」 · 「Barcode」 · 「가격」 lines; the table's 「번호」 · 「물품ID」 · 「재고」 · 「구매처」 · 「판매채널」 · 「상태」 · 「등록일」 at the
   // bottom; the row checkbox at the top-left. A tap opens the detail like a row tap.
   const renderCards = () =>
     products.map((product, index) => (
@@ -154,6 +162,7 @@ export function ProductTable({
         extraFields={[
           { label: '번호', value: currentPage * pageSize + index + 1 },
           { label: '물품ID', value: productId(product) },
+          { label: '재고', value: totalOnHand(product) },
           { label: '구매처', value: purchasePlaceNames(product) },
           { label: '판매채널', value: channelCount(product) },
           { label: '상태', value: statusChip(product.active) },
@@ -207,6 +216,7 @@ export function ProductTable({
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">바코드</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">브랜드</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">가격</th>
+              <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">재고</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">구매처</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">판매채널</th>
               <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">상태</th>
@@ -239,6 +249,7 @@ export function ProductTable({
                 <td className="px-4 py-3 text-sm text-gray-900">{barcode(product)}</td>
                 <td className="px-4 py-3 text-sm text-gray-900">{product.brand}</td>
                 <td className="px-4 py-3 text-sm text-gray-900">{formatKrw(product.price)}</td>
+                <td className="px-4 py-3 text-sm">{totalOnHand(product)}</td>
                 <td className="px-4 py-3 text-sm text-gray-900">{purchasePlaceNames(product)}</td>
                 <td className="px-4 py-3 text-sm">{channelCount(product)}</td>
                 <td className="px-4 py-3 text-sm">{statusChip(product.active)}</td>

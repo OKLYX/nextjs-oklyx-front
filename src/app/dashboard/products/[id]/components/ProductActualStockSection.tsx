@@ -4,26 +4,37 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { MasterProductUseCase } from '@/application/usecases/MasterProductUseCase';
 import { MasterProductRepositoryImpl } from '@/infrastructure/repositories/MasterProductRepositoryImpl';
+import { StockUseCase } from '@/application/usecases/StockUseCase';
+import { StockRepositoryImpl } from '@/infrastructure/repositories/StockRepositoryImpl';
+import { SellerUseCase } from '@/application/usecases/SellerUseCase';
+import { SellerRepositoryImpl } from '@/infrastructure/repositories/SellerRepositoryImpl';
+import { openFillFlow, useFillFlowStore } from '@/infrastructure/stores/fillFlowStore';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import type {
   ActualStockMasterLine,
   MasterStockResult,
   ProductActualStockResponse,
 } from '@/domain/entities/MasterProductEntity';
+import { recordedMovementText } from '@/domain/entities/StockEntity';
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
 import { ConfirmDialog } from '@/presentation/components/ui/ConfirmDialog';
 import { ROUTES } from '@/config/routes';
+import { toDateInput } from '@/app/dashboard/sales/components/PeriodFilter';
 import { STOCK_MODE_LABEL, STOCK_STATE_LABEL, SELLING_LABEL } from '../../../master-products/masterStock';
 import { MasterStockResultList } from '../../../master-products/components/MasterStockResultList';
 import { ActualStockOnDialog } from '../../../master-products/components/ActualStockOnDialog';
+import { ProductSellerStockList } from './ProductSellerStockList';
+import { sellerStockRows, type SellerStockAdjustInput, type SellerStockRow } from './sellerStock';
 
 interface ProductActualStockSectionProps {
   productId: number;
 }
 
 /**
- * The 「실제 재고」 section of the product detail (FEATURE_2612_13 / D32 · D34 · D31 · D79 ②): method, current stock, the masters using the product, turn on / off.
+ * The 「재고」 card of the product detail: the ledger balance per seller with an inline [조정] for every product
+ * (FEATURE_2612_14 D1 · D2 · D14), and for an actual-stock product 「팔 수 있는 수량」, the method, the masters using it and
+ * turn on / off (FEATURE_2612_13 / D32 · D34 · D31 · D79 ②).
  *
  * **File**: src/app/dashboard/products/[id]/components/ProductActualStockSection.tsx
  *
@@ -32,13 +43,17 @@ interface ProductActualStockSectionProps {
  * <ProductActualStockSection productId={product.id} />
  * ```
  *
- * ⚠️ No number input — the stock follows the ledger (D39).
+ * ⚠️ The number typed is a change (+n / −n) written as one ledger adjustment row; there is no field for the current
+ * count or for 「팔 수 있는 수량」 (FEATURE_2612_14 D2 · D3).
  * ❌ Do not compute the stock or the affected masters here — E12 · E10 are the source.
  */
 export function ProductActualStockSection({ productId }: ProductActualStockSectionProps) {
   const useCase = useMemo(() => new MasterProductUseCase(new MasterProductRepositoryImpl()), []);
+  const stockUseCase = useMemo(() => new StockUseCase(new StockRepositoryImpl()), []);
+  const sellerUseCase = useMemo(() => new SellerUseCase(new SellerRepositoryImpl()), []);
 
   const [data, setData] = useState<ProductActualStockResponse | null>(null);
+  const [rows, setRows] = useState<SellerStockRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -50,30 +65,75 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
   const [methodTarget, setMethodTarget] = useState<boolean | null>(null);
   const [offMasters, setOffMasters] = useState<ActualStockMasterLine[] | null>(null);
 
+  const [adjustSellerId, setAdjustSellerId] = useState<number | null>(null);
+  const [adjustError, setAdjustError] = useState<string | null>(null);
+  const [adjustMessage, setAdjustMessage] = useState<string | null>(null);
+
+  const fillOpen = useFillFlowStore((s) => s.lotIds !== null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      setData(await useCase.getProductActualStock(productId));
+      const [actualStock, balances, sellers] = await Promise.all([
+        useCase.getProductActualStock(productId),
+        stockUseCase.getBalances({ productId }),
+        sellerUseCase.getAll(),
+      ]);
+      setData(actualStock);
+      setRows(sellerStockRows(sellers, balances));
     } catch (e: unknown) {
       setData(null);
       setLoadError(extractErrorMessage(e, '불러오지 못했습니다.'));
     } finally {
       setLoading(false);
     }
-  }, [useCase, productId]);
+  }, [useCase, stockUseCase, sellerUseCase, productId]);
 
   // Inline async IIFE defers setState past the sync effect body (set-state-in-effect lint).
+  // Runs again when the 「채울까요?」 windows close: filling moves the balances between sellers (FEATURE_2612_14 D1).
   useEffect(() => {
+    if (fillOpen) return;
     void (async () => {
       await load();
     })();
-  }, [load]);
+  }, [load, fillOpen]);
 
   /** Shows the result lines (only when a master was affected) and reloads the section. */
   const afterSave = (res: MasterStockResult[]) => {
     setResults(res.length > 0 ? res : null);
     void load();
+  };
+
+  const handleAdjustToggle = (sellerId: number) => {
+    setAdjustSellerId((open) => (open === sellerId ? null : sellerId));
+    setAdjustError(null);
+    setAdjustMessage(null);
+  };
+
+  const handleAdjust = async (sellerId: number, input: SellerStockAdjustInput) => {
+    if (busy) return;
+    setBusy(true);
+    setAdjustError(null);
+    try {
+      const movement = await stockUseCase.recordMovement({
+        productId,
+        sellerId,
+        movementType: 'ADJUST',
+        quantity: input.quantity,
+        ...(input.reason !== '' ? { reason: input.reason } : {}),
+        ...(input.reasonNote !== '' ? { reasonNote: input.reasonNote } : {}),
+        movedOn: toDateInput(new Date()),
+      });
+      setAdjustMessage(recordedMovementText(movement));
+      setAdjustSellerId(null);
+      void load();
+      openFillFlow([movement.id]);
+    } catch (e: unknown) {
+      setAdjustError(extractErrorMessage(e, '재고 기록에 실패했습니다.'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleMethodConfirm = async () => {
@@ -124,7 +184,7 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
 
   if (loading && !data) {
     return (
-      <Card title="실제 재고">
+      <Card title="재고">
         <div className="space-y-3">
           <div className="h-4 w-32 animate-pulse rounded bg-gray-200" />
           <div className="h-4 w-2/3 animate-pulse rounded bg-gray-100" />
@@ -135,7 +195,7 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
 
   if (loadError || !data) {
     return (
-      <Card title="실제 재고" className="space-y-3">
+      <Card title="재고" className="space-y-3">
         <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{loadError ?? '불러오지 못했습니다.'}</p>
         <Button variant="secondary" size="sm" onClick={() => void load()}>
           다시 시도
@@ -147,9 +207,19 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
   const methodLabel = (perSeller: boolean) => (perSeller ? '판매자별' : '판매자 통합');
 
   return (
-    <Card title="실제 재고" className="space-y-3">
+    <Card title="재고" className="space-y-3">
       {actionError && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
       {results && <MasterStockResultList results={results} onClose={() => setResults(null)} />}
+      {adjustMessage && <p className="rounded bg-green-50 px-3 py-2 text-sm text-green-700">{adjustMessage}</p>}
+
+      <ProductSellerStockList
+        rows={rows}
+        openSellerId={adjustSellerId}
+        busy={busy}
+        error={adjustError}
+        onToggle={handleAdjustToggle}
+        onSubmit={(sellerId, input) => void handleAdjust(sellerId, input)}
+      />
 
       {data.actualStock ? (
         <>
@@ -172,19 +242,20 @@ export function ProductActualStockSection({ productId }: ProductActualStockSecti
 
           <div className="text-sm text-gray-900">
             {!data.perSeller ? (
-              <p>{`${data.unitStock ?? 0}개`}</p>
+              <p>{`팔 수 있는 수량 ${data.unitStock ?? 0}개`}</p>
             ) : data.sellerStocks.length === 0 ? (
-              <p>{'0개'}</p>
+              <p>{'팔 수 있는 수량 0개'}</p>
             ) : (
-              <ul className="space-y-0.5">
-                {data.sellerStocks.map((s) => (
-                  <li key={s.sellerId}>{`${s.sellerName} ${s.unitStock}개`}</li>
-                ))}
-              </ul>
+              <>
+                <p>{'팔 수 있는 수량'}</p>
+                <ul className="space-y-0.5">
+                  {data.sellerStocks.map((s) => (
+                    <li key={s.sellerId}>{`${s.sellerName} ${s.unitStock}개`}</li>
+                  ))}
+                </ul>
+              </>
             )}
           </div>
-
-          <p className="text-xs text-gray-500">입출고 화면의 조정으로 고칩니다</p>
 
           {data.masters.length > 0 && (
             <div className="space-y-1">

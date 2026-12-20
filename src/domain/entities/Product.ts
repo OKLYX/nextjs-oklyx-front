@@ -39,6 +39,11 @@ export interface Product {
    * 🔴 `undefined` 를 0 으로 읽지 말 것 — 모르는 것(`-`)과 없는 것(`0`)은 다르다.
    */
   channelCount?: number;
+  /**
+   * On-hand sum over every seller, 「판매자 미정」 included (FEATURE_2612_14 D15). Only the list response fills it.
+   * ⚠️ null or absent is 「-」, not 0; a negative sum stays negative.
+   */
+  totalOnHand?: number | null;
 }
 
 /**

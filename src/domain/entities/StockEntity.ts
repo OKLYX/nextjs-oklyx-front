@@ -140,6 +140,11 @@ export function shownQuantity(movement: StockMovement): number {
   return movement.ownQuantity ?? movement.quantity;
 }
 
+/** The success line after one ledger row was recorded (the intake · adjust form and the product detail share it). */
+export function recordedMovementText(movement: StockMovement): string {
+  return `${STOCK_MOVEMENT_TYPE_LABELS[movement.movementType]} ${movement.quantity} 기록됨 — ${movement.productName} / ${movement.sellerName}`;
+}
+
 /**
  * On-hand per (product × seller) — the server's aggregate.
  * ⚠️ onHand can be negative. Never hide it or draw it as 0 (PLAN 04 Step 6) — a negative number is a signal.
