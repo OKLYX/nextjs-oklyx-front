@@ -1,6 +1,8 @@
 'use client';
 
 import { Card } from '@/presentation/components/ui/Card';
+import { Button } from '@/presentation/components/ui/Button';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 import { BOX_KIND_LABEL } from '@/domain/entities/PackageEntity';
 import type { BoxKind } from '@/domain/entities/PackageEntity';
 import { PACKAGE_SORT_OPTIONS } from './packageSort';
@@ -16,6 +18,7 @@ const KIND_CHIPS: { kind: BoxKind | null; label: string }[] = [
 interface PackageSearchCardProps {
   searchPackage: string;
   onSearchChange: (value: string) => void;
+  onSearch: (term?: string) => void;
   sort: PackageSort;
   onSortChange: (sort: PackageSort) => void;
   isLoading: boolean;
@@ -29,6 +32,7 @@ interface PackageSearchCardProps {
 export function PackageSearchCard({
   searchPackage,
   onSearchChange,
+  onSearch,
   sort,
   onSortChange,
   isLoading,
@@ -46,10 +50,16 @@ export function PackageSearchCard({
             placeholder="패키지 타입 검색..."
             value={searchPackage}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (isEnterKey(e) && !isLoading) onSearch(e.currentTarget.value);
+            }}
             disabled={isLoading}
             aria-label="패키지 타입으로 검색"
             className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
           />
+          <Button onClick={() => onSearch()} disabled={isLoading}>
+            검색
+          </Button>
           <select
             value={sort}
             onChange={(e) => onSortChange(e.target.value as PackageSort)}

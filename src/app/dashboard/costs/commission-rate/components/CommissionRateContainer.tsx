@@ -41,7 +41,8 @@ export function CommissionRateContainer() {
     return new CategoryUseCase(new CategoryRepositoryImpl());
   }, []);
 
-  const handleSearch = async () => {
+  const handleSearch = async (term?: string) => {
+    const category = term ?? searchCategory;
     setIsLoading(true);
     setError('');
     try {
@@ -58,10 +59,10 @@ export function CommissionRateContainer() {
         filtered = filtered.filter(rate => rate.platform === selectedPlatform);
       }
 
-      if (searchCategory) {
+      if (category) {
         filtered = filtered.filter(rate => {
           const categoryName = categoriesData.find(cat => cat.id === rate.categoryId)?.name || '';
-          return categoryName.toLowerCase().includes(searchCategory.toLowerCase());
+          return categoryName.toLowerCase().includes(category.toLowerCase());
         });
       }
 

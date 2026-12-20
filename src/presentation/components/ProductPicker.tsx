@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ProductRepositoryImpl } from '@/infrastructure/repositories/ProductRepositoryImpl';
 import { GetProductsUseCase } from '@/application/usecases/GetProductsUseCase';
 import { getProductThumbUrl } from '@/infrastructure/utils/imageUrl';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 const SEARCH_SIZE = 10;
 
@@ -78,7 +79,7 @@ export function ProductPicker({
     []
   );
 
-  const search = async () => {
+  const search = async (term?: string) => {
     setIsSearching(true);
     setError('');
     setHasSearched(true);
@@ -86,7 +87,7 @@ export function ProductPicker({
       const response = await getProductsUseCase.getProducts({
         page: 0,
         size: SEARCH_SIZE,
-        search: keyword.trim() || undefined,
+        search: (term ?? keyword).trim() || undefined,
       });
       setResults(
         response.content.map((p) => ({ id: p.id, productName: p.productName, imageUrl: p.imageUrl }))
@@ -149,9 +150,9 @@ export function ProductPicker({
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (isEnterKey(e)) {
             e.preventDefault();
-            search();
+            search(e.currentTarget.value);
           }
         }}
         placeholder="상품명 검색"
@@ -162,7 +163,7 @@ export function ProductPicker({
       />
       <button
         type="button"
-        onClick={search}
+        onClick={() => search()}
         disabled={disabled || isSearching}
         className="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50"
       >

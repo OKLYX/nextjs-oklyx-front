@@ -5,6 +5,7 @@ import type { Seller } from '@/domain/entities/SellerEntity';
 import type { OrderPeriodOption } from '@/domain/entities/OrderPeriod';
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 /**
  * 반품/교환 조회 조건 카드. `OrderSearchCard` 에서 채널 select 를 뺀 형태다 — 클레임 목록에는
@@ -24,7 +25,7 @@ interface ClaimSearchCardProps {
   onPeriodChange: (value: string) => void;
   searchTerm: string;
   onSearchTermChange: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (term?: string) => void;
   /** 반품·교환만 다시 가져오기. 채널 루프·진행 모달은 컨테이너가 소유한다. */
   onSync: () => void;
   isLoading: boolean;
@@ -83,7 +84,7 @@ export function ClaimSearchCard({
           </div>
         </div>
 
-        {/* No <form>: Enter would reload the page. The search runs on [조회] only. */}
+        {/* No <form>: Enter would reload the page. Enter runs the same search as [조회] (FEATURE_2612_16 / D14 · D16). */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">검색</label>
           <div className="relative">
@@ -91,6 +92,9 @@ export function ClaimSearchCard({
               type="text"
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (isEnterKey(e) && !isLoading) onSearch(e.currentTarget.value);
+              }}
               placeholder="주문번호 · 고객명 · 상품명"
               className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
@@ -124,7 +128,7 @@ export function ClaimSearchCard({
               {isSyncing ? '동기화 중...' : '동기화'}
             </button>
             <Button
-              onClick={onSearch}
+              onClick={() => onSearch()}
               disabled={isLoading}
             >
               {isLoading ? '조회 중...' : '조회'}

@@ -275,12 +275,12 @@ export function ClaimContainer() {
     [sorted, currentPage]
   );
 
-  const handleSearch = () => {
+  const handleSearch = (term?: string) => {
     void fetchClaims({
       type: claimType,
       sellerId: selectedSellerId,
       period: selectedPeriod,
-      keyword: searchTerm,
+      keyword: term ?? searchTerm,
     });
   };
 

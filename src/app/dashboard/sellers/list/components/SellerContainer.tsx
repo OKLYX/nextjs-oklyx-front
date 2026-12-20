@@ -21,6 +21,8 @@ import { SellerEditGuardContext, SellerEditLeaveDialog, useSellerEditGuard } fro
 
 export function SellerContainer() {
   const [searchName, setSearchName] = useState('');
+  // The name of the last search that ran, not the text being typed (FEATURE_2612_16 / D17 · D26).
+  const [searchedName, setSearchedName] = useState('');
   const [sellers, setSellers] = useState<Seller[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -39,6 +41,12 @@ export function SellerContainer() {
     const repository = new SellerRepositoryImpl();
     return new SellerUseCase(repository);
   }, []);
+
+  // Only the table and the result count use this. The payment-card rule and the open seller look at every seller (D22).
+  const visibleSellers = useMemo(
+    () => sellers.filter((s) => s.sellerName.toLowerCase().includes(searchedName.toLowerCase())),
+    [sellers, searchedName]
+  );
 
   const reloadSellers = async (nextSelectedId: number | null): Promise<void> => {
     try {
@@ -60,7 +68,8 @@ export function SellerContainer() {
     }
   };
 
-  const handleSearch = async () => {
+  const handleSearch = async (term?: string) => {
+    setSearchedName((term ?? searchName).trim());
     setCurrentPage(0);
     await reloadSellers(selectedSellerId);
   };
@@ -129,16 +138,16 @@ export function SellerContainer() {
         <SellerSearchCard
           searchName={searchName}
           onSearchChange={setSearchName}
-          onSearch={() => guard.requestLeave(() => void handleSearch(), false)}
+          onSearch={(term) => guard.requestLeave(() => void handleSearch(term), false)}
           isLoading={isLoading}
-          resultCount={sellers.length}
+          resultCount={visibleSellers.length}
           onCreateClick={() => guard.requestLeave(() => setIsCreateModalOpen(true), true)}
         />
 
         {isMobile ? (
           <>
             <SellerTable
-              sellers={sellers}
+              sellers={visibleSellers}
               isLoading={isLoading}
               error={error}
               hasSearched={hasSearched}
@@ -205,7 +214,7 @@ export function SellerContainer() {
           <div className="grid grid-cols-2 gap-6 items-start">
             <div className="min-w-0 space-y-6">
               <SellerTable
-                sellers={sellers}
+                sellers={visibleSellers}
                 isLoading={isLoading}
                 error={error}
                 hasSearched={hasSearched}

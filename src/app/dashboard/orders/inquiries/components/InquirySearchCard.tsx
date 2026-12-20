@@ -6,6 +6,7 @@ import type { OrderPeriodOption } from '@/domain/entities/OrderPeriod';
 import type { ChannelOption } from '@/app/dashboard/orders/components/OrderSearchCard';
 import { Card } from '@/presentation/components/ui/Card';
 import { Button } from '@/presentation/components/ui/Button';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 /**
  * 고객문의 조회 조건 카드 — `ClaimSearchCard` + `OrderSearchCard` 의 채널 select 를 합친 형태다.
@@ -26,7 +27,7 @@ interface InquirySearchCardProps {
   onPeriodChange: (value: string) => void;
   searchTerm: string;
   onSearchTermChange: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (term?: string) => void;
   /** 문의만 다시 가져오기. 채널 루프·진행 모달은 컨테이너가 소유한다. */
   onSync: () => void;
   isLoading: boolean;
@@ -102,7 +103,7 @@ export function InquirySearchCard({
           </div>
         </div>
 
-        {/* No <form>: Enter would reload the page. The search runs on [조회] only. */}
+        {/* No <form>: Enter would reload the page. Enter runs the same search as [조회] (FEATURE_2612_16 / D14 · D16). */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">검색</label>
           <div className="relative">
@@ -110,6 +111,9 @@ export function InquirySearchCard({
               type="text"
               value={searchTerm}
               onChange={(e) => onSearchTermChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (isEnterKey(e) && !isLoading) onSearch(e.currentTarget.value);
+              }}
               placeholder="문의 내용 · 상품명 · 주문번호"
               className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
             />
@@ -143,7 +147,7 @@ export function InquirySearchCard({
               {isSyncing ? '동기화 중...' : '동기화'}
             </button>
             <Button
-              onClick={onSearch}
+              onClick={() => onSearch()}
               disabled={isLoading}
             >
               {isLoading ? '조회 중...' : '조회'}

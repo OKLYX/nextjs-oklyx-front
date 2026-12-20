@@ -2,6 +2,7 @@
 
 import type { Seller } from '@/domain/entities/SellerEntity';
 import { Card } from '@/presentation/components/ui/Card';
+import { isEnterKey } from '@/infrastructure/utils/isEnterKey';
 
 interface StockSearchFormProps {
   keyword: string;
@@ -10,7 +11,7 @@ interface StockSearchFormProps {
   isLoading: boolean;
   onKeywordChange: (value: string) => void;
   onSellerChange: (value: string) => void;
-  onSearch: () => void;
+  onSearch: (term?: string) => void;
 }
 
 /**
@@ -27,8 +28,8 @@ export function StockSearchForm({
   onSellerChange,
   onSearch,
 }: StockSearchFormProps) {
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') onSearch();
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isEnterKey(e)) onSearch(e.currentTarget.value);
   };
 
   return (
@@ -64,7 +65,7 @@ export function StockSearchForm({
 
         <button
           type="button"
-          onClick={onSearch}
+          onClick={() => onSearch()}
           disabled={isLoading}
           className="px-6 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed"
         >
