@@ -23,14 +23,16 @@ import type {
   MasterStockStateCounts,
 } from '@/domain/entities/MasterProductEntity';
 import {
+  PAGE_SIZES,
   parseQuery,
+  SORT_OPTIONS,
   STOCK_TABS,
   toApiParams,
   toSearchParams,
   type MasterListQuery,
   type StockTab,
 } from '../masterListQuery';
-import { STOCK_STATE_CHANGED_MESSAGE } from '../masterStock';
+import { soldOutChannelsText, STOCK_STATE_CHANGED_MESSAGE } from '../masterStock';
 import { MasterProductSearchCard } from './MasterProductSearchCard';
 import { MasterStockBadges } from './MasterStockBadges';
 import { MasterStockResultList } from './MasterStockResultList';
@@ -56,6 +58,7 @@ import { ReleaseConfirmDialog } from './ReleaseConfirmDialog';
  * `reloadTick` 을 올려 강제한다. 앞의 둘은 `updateQuery` 안에서 자동으로 처리된다.
  *
  * FEATURE_2612_03 · 2612_04: row checkboxes; the stock tab (URL `stock`) decides the bulk button — 「판매 중」 · 「일부 품절」 [품절 처리], 「품절」 [품절 해제], 「전체」 none (D3); current page only (D6 · D7); badges = MasterStockBadges.
+ * FEATURE_2612_16: the page-size and sort selects sit at the right end of the 「선택 N개」 row and apply at once (D11 · D12); a PARTIAL row names its sold-out channels (D6). ❌ Do not hardcode the select options — map PAGE_SIZES / SORT_OPTIONS.
  */
 export function MasterProductList() {
   const router = useRouter();
@@ -118,10 +121,13 @@ export function MasterProductList() {
     [query, router],
   );
 
-  const handleSearch = useCallback(() => {
-    const next = searchTerm.trim();
-    updateQuery({ q: next ? next : undefined });
-  }, [searchTerm, updateQuery]);
+  const handleSearch = useCallback(
+    (term?: string) => {
+      const next = (term ?? searchTerm).trim();
+      updateQuery({ q: next ? next : undefined });
+    },
+    [searchTerm, updateQuery],
+  );
 
   const handleTabChange = (next: StockTab) => {
     setSelected(new Set());
@@ -241,6 +247,9 @@ export function MasterProductList() {
           <div className="text-sm text-gray-900">
             <p>구성상품: {m.components.length}</p>
             <p>옵션: {m.options.length}</p>
+            {soldOutChannelsText(m.soldOutChannels) !== null && (
+              <p className="break-words text-xs text-gray-500">{soldOutChannelsText(m.soldOutChannels)}</p>
+            )}
           </div>
         }
       />
@@ -255,15 +264,11 @@ export function MasterProductList() {
   }
 
   return (
-    <PageContainer title="판매상품 마스터">
+    <PageContainer title="판매상품 마스터 조회">
       <MasterProductSearchCard
         searchTerm={searchTerm}
         onSearchTermChange={setSearchTerm}
         onSearch={handleSearch}
-        size={size}
-        onSizeChange={(next) => updateQuery({ size: next })}
-        sort={sort}
-        onSortChange={(next) => updateQuery({ sort: next })}
         isLoading={isLoading}
         resultCount={totalElements}
       />
@@ -301,6 +306,32 @@ export function MasterProductList() {
             품절 해제
           </Button>
         )}
+        <div className="ml-auto flex items-center gap-2">
+          <select
+            value={size}
+            onChange={(e) => updateQuery({ size: Number(e.target.value) })}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            aria-label="페이지당 개수"
+          >
+            {PAGE_SIZES.map((option) => (
+              <option key={option} value={option}>
+                {option}개씩
+              </option>
+            ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => updateQuery({ sort: e.target.value })}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            aria-label="정렬"
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {stockResults && <MasterStockResultList results={stockResults} onClose={() => setStockResults(null)} />}
@@ -385,6 +416,11 @@ export function MasterProductList() {
                     </td>
                     <td className="px-4 py-3 font-medium">
                       <NameText kind="product" name={m.name} inTable />
+                      {soldOutChannelsText(m.soldOutChannels) !== null && (
+                        <p className="mt-1 max-w-[20rem] whitespace-normal break-words text-xs font-normal text-gray-500">
+                          {soldOutChannelsText(m.soldOutChannels)}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3">{m.components.length}</td>
                     <td className="px-4 py-3">

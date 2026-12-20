@@ -88,10 +88,21 @@ export interface MasterProductResponse {
   // FEATURE_2612_03: stock management mode and the unshipped shortage sum of the master (0 = none).
   stockMode: MasterStockMode;
   shortageUnits: number;
-  // FEATURE_2612_13 / D73: the stored sold-out state; null = no option.
+  // FEATURE_2612_16 / D9: the sold-out state the server computes from the stored column and the channels.
   stockState: MasterStockState | null;
+  // FEATURE_2612_16 / D6: list only — channels of a PARTIAL master with a sold-out option; null on getById and save responses.
+  soldOutChannels?: SoldOutChannelLine[] | null;
   // FEATURE_2612_12 / D30: marketplace account ids with a seller cancel the order sync has not read yet. Present only on getById; null elsewhere.
   cancelRequestedAccountIds?: number[] | null;
+}
+
+// FEATURE_2612_16 / D6: one sales channel of a master that has at least one sold-out option.
+export interface SoldOutChannelLine {
+  listingId: number;
+  platform: string;
+  sellerName: string;
+  optionCount: number;
+  soldOutOptionCount: number;
 }
 
 // FEATURE_2612_03: one channel option whose stock did not reach the market (the stock stays saved).

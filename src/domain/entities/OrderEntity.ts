@@ -126,7 +126,7 @@ export interface OrderLineMaster {
   products: OrderLineProduct[];
   /** `UNMAPPED_OPTION` · `NO_MASTER_OPTION` · `EMPTY_BOM`, null = linked */
   unexpandedReason: string | null;
-  /** The master's stored sold-out state `IN_STOCK` · `PARTIAL` · `SOLD_OUT` — null when the line is not linked (FEATURE_2612_12 / D5 · D27). */
+  /** The master's computed sold-out state `IN_STOCK` · `PARTIAL` · `SOLD_OUT` — null when the line is not linked (FEATURE_2612_12 / D5 · D27). */
   masterStockState: string | null;
 }
 
