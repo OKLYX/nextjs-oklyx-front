@@ -86,6 +86,13 @@ export interface GeneratedProductResponse {
   // Channel raw tags (prompt 33). Filled by the same mapper on GET and PATCH; may be
   // null when the cell is ungenerated, so treat as [] in the UI.
   tags: string[];
+  // FEATURE_2612_18 / D4 · D20: computed by the server — the screen never merges tags or applies the limit again.
+  // No `sentTags` = a response of an older server → treated as not read.
+  masterTags?: string[];
+  sentTags?: string[];
+  cutTags?: string[];
+  tagLimit?: number;
+  tagsLockedOnMarket?: boolean;
   optionPrices: OptionPrice[];
   // Channel (listing) shipping override (75). Backend key→string map; null = none.
   shippingOverride?: Record<string, string> | null;

@@ -8,7 +8,7 @@ import { ListingRegistrationUseCase } from '@/application/usecases/ListingRegist
 import { ListingRegistrationRepositoryImpl } from '@/infrastructure/repositories/ListingRegistrationRepositoryImpl';
 import { extractErrorMessage } from '@/infrastructure/utils/errorMessage';
 import { toast } from '@/infrastructure/stores/toastStore';
-import type { OptionMargin } from '@/domain/entities/ListingRegistrationEntity';
+import type { GeneratedProductResponse, OptionMargin } from '@/domain/entities/ListingRegistrationEntity';
 import { CopyIdButton } from './CopyIdButton';
 import { DataCard, DataCardSwitch } from '@/presentation/components/DataCard';
 import { MarginBreakdown, MarginSummary } from './ListingMargin';
@@ -35,6 +35,116 @@ const NO_REGISTRATION_NAME_PLATFORMS = new Set(['ELEVENST', 'ESM', 'LOTTEON']);
  * 체크를 먼저 잠근다.
  */
 export const MARKET_OPTION_LOCK_REASON = '마켓에 등록된 옵션은 뺄 수 없습니다.';
+
+const TAG_LOADING_TEXT = '태그 확인 중';
+const TAG_UNREAD_TEXT = '태그를 읽지 못했습니다';
+const TAG_NOT_ACCEPTED_SUMMARY = '태그 안 받는 마켓';
+const TAG_NOT_ACCEPTED_NOTICE = '이 마켓은 검색 태그를 받지 않습니다.';
+const TAG_LOCKED_SUMMARY = '태그는 판매자센터에서 관리';
+const TAG_LOCKED_NOTICE =
+  '롯데ON은 처음 올릴 때만 태그를 보냅니다. 올린 뒤에는 판매자센터에서 고쳐 주세요.';
+const TAG_EDIT_HINT = '마스터 태그는 자동으로 함께 보냅니다. 이 상품에만 더할 태그를 넣으세요.';
+const TAG_MARKET_NOTE = '마스터 태그는 붙지 않습니다.';
+const TAG_MARKET_EDIT_HINT = '마켓에서 가져온 태그를 고칩니다. 마스터 태그는 붙지 않습니다.';
+
+/** What the tag area of a listing shows (FEATURE_2612_18 / D3 · D20). */
+type ListingTagView =
+  | { kind: 'LOADING' | 'UNREAD' | 'NOT_ACCEPTED' | 'LOCKED' }
+  | {
+      kind: 'MARKET' | 'MERGED';
+      tags: string[];
+      masterTags: string[];
+      sentTags: string[];
+      cutTags: string[];
+      tagLimit: number;
+    };
+
+/** The order of the checks matters — the first match wins (FEATURE_2612_18 / D6 · D7 · D11 · D13). */
+function listingTagView(
+  gen: GeneratedProductResponse | null | undefined,
+  usesMarketTags: boolean,
+): ListingTagView {
+  if (gen === undefined) return { kind: 'LOADING' };
+  if (gen === null || gen.sentTags === undefined) return { kind: 'UNREAD' };
+  if (gen.tagLimit === 0) return { kind: 'NOT_ACCEPTED' };
+  if (gen.tagsLockedOnMarket === true) return { kind: 'LOCKED' };
+  return {
+    kind: usesMarketTags ? 'MARKET' : 'MERGED',
+    tags: gen.tags ?? [],
+    masterTags: gen.masterTags ?? [],
+    sentTags: gen.sentTags,
+    cutTags: gen.cutTags ?? [],
+    tagLimit: gen.tagLimit ?? 0,
+  };
+}
+
+/** Tag part of the fold line. */
+function tagSummaryText(view: ListingTagView): string {
+  switch (view.kind) {
+    case 'LOADING':
+      return TAG_LOADING_TEXT;
+    case 'UNREAD':
+      return TAG_UNREAD_TEXT;
+    case 'NOT_ACCEPTED':
+      return TAG_NOT_ACCEPTED_SUMMARY;
+    case 'LOCKED':
+      return TAG_LOCKED_SUMMARY;
+    default:
+      return `태그 ${view.sentTags.length}개`;
+  }
+}
+
+/** Unfolded text of the states that show no tag list. */
+const TAG_NOTICES: Record<'LOADING' | 'UNREAD' | 'NOT_ACCEPTED' | 'LOCKED', string> = {
+  LOADING: TAG_LOADING_TEXT,
+  UNREAD: TAG_UNREAD_TEXT,
+  NOT_ACCEPTED: TAG_NOT_ACCEPTED_NOTICE,
+  LOCKED: TAG_LOCKED_NOTICE,
+};
+
+interface TagGroupProps {
+  title: string;
+  tags: string[];
+  /** Tags the market does not get → dimmed text. */
+  faded?: boolean;
+  action?: ReactNode;
+  note?: string;
+  /** While editing: drawn in place of the chips and the note. */
+  editor?: ReactNode;
+}
+
+/** One titled tag list of the unfolded tag area. */
+function TagGroup({ title, tags, faded = false, action, note, editor }: TagGroupProps) {
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`text-xs ${faded ? 'text-gray-400' : 'text-gray-500'}`}>{title}</span>
+        {action}
+      </div>
+      {editor ? (
+        editor
+      ) : (
+        <>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {tags.length > 0 ? (
+              tags.map((tag, i) => (
+                <span
+                  key={`${tag}-${i}`}
+                  className={`rounded bg-gray-100 px-2 py-0.5 text-xs ${faded ? 'text-gray-400' : 'text-gray-800'}`}
+                >
+                  {tag}
+                </span>
+              ))
+            ) : (
+              <span className="text-xs text-gray-400">없음</span>
+            )}
+          </div>
+          {note && <p className="mt-1 text-xs text-gray-500">{note}</p>}
+        </>
+      )}
+    </div>
+  );
+}
 
 export const formatWon = (v: number) => `${v.toLocaleString('ko-KR')}원`;
 
@@ -79,7 +189,10 @@ interface ListingDetailPanelProps {
   registrationName: string;
   /** FEATURE_2611_11 / D24: true = `registrationName` is the automatic name → 「자동」 badge. */
   registrationNameAuto: boolean;
-  tags: string[];
+  /** Generated values of this listing: undefined = still loading, null = could not be read. */
+  gen: GeneratedProductResponse | null | undefined;
+  /** This listing uses the tags taken from the market — master tags are not added. */
+  usesMarketTags: boolean;
   isAdmin: boolean;
   /**
    * 2609_74/D13: this listing is on a market (has a product ID) — a row with an empty option ID shows
@@ -120,7 +233,7 @@ interface ListingDetailPanelProps {
  *   options are only dimmed + 「(미사용)」. [수정] does not edit the option, it goes to the editing place (2609_61/D7).
  *   When the option ID is empty and the listing is on a market, that cell shows [마켓 옵션 연결] (2609_74/D13) —
  *   disabled with a reason on an 11st or ESM listing (FEATURE_2610_13 / D128 · D130 · FEATURE_2610_26 / D41).
- * - Tags: the channel's raw tags (33). The current value is `generated[].tags` the matrix already has (no extra call).
+ * - Tags (FEATURE_2612_18 / D3 · D20): the fold line counts the tags the market gets; unfolded = master tags · channel tags ([수정]) · tags to send · tags cut by the limit. All values come from the server (gen) — never merged or cut here.
  * - Margin (FEATURE_2610_27 / D1 · D9 · D10 · D11): ADMIN only. Asked once when this panel opens and again whenever a save
  *   changes a price — never from the market (D13). Clicking the margin (「▸」 closed · 「▾」 open) opens the breakdown
  *   under that option — one formula per site (FEATURE_2610_28 / D4 · D8 · D9).
@@ -132,7 +245,8 @@ export function ListingDetailPanel({
   name,
   registrationName,
   registrationNameAuto,
-  tags,
+  gen,
+  usesMarketTags,
   isAdmin,
   onMarket,
   platform,
@@ -166,7 +280,7 @@ export function ListingDetailPanel({
 
   // Channel raw tags
   const [isEditingTags, setIsEditingTags] = useState(false);
-  const [tagsDraft, setTagsDraft] = useState<string[]>(tags);
+  const [tagsDraft, setTagsDraft] = useState<string[]>([]);
   const [savingTags, setSavingTags] = useState(false);
   const [tagsError, setTagsError] = useState('');
 
@@ -399,7 +513,7 @@ export function ListingDetailPanel({
   };
 
   const startEditTags = () => {
-    setTagsDraft(tags);
+    setTagsDraft(gen?.tags ?? []);
     setTagsError('');
     setIsEditingTags(true);
   };
@@ -417,6 +531,44 @@ export function ListingDetailPanel({
       setSavingTags(false);
     }
   };
+
+  const tagView = listingTagView(gen, usesMarketTags);
+
+  const tagEditButton = isAdmin && !isEditingTags && (
+    <button
+      type="button"
+      onClick={startEditTags}
+      className="rounded border border-gray-300 px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-100"
+    >
+      수정
+    </button>
+  );
+
+  const renderTagEditor = (hint: string) =>
+    isEditingTags && (
+      <div className="mt-1">
+        <TagChipsInput tags={tagsDraft} onChange={setTagsDraft} disabled={savingTags} />
+        <p className="mt-1 text-xs text-gray-500">{hint}</p>
+        <div className="mt-1 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={saveTags}
+            disabled={savingTags}
+            className="flex items-center gap-1 rounded border border-blue-300 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+          >
+            {savingTags ? <Spinner size={12} label="저장 중" /> : '저장'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsEditingTags(false)}
+            disabled={savingTags}
+            className="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+          >
+            취소
+          </button>
+        </div>
+      </div>
+    );
 
   return (
     <div className="space-y-3 border-t border-gray-100 bg-gray-50/70 py-3 pl-12 pr-4">
@@ -628,62 +780,46 @@ export function ListingDetailPanel({
           className="flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900"
         >
           {extrasOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          태그 {tags.length}개 · 이미지 · 상세페이지
+          {tagSummaryText(tagView)} · 이미지 · 상세페이지
         </button>
         {extrasOpen && (
           <div className="mt-2 space-y-3 pl-5">
             <div className="flex flex-wrap items-start gap-2 text-sm text-gray-700">
               <span className="w-16 shrink-0 pt-0.5 text-xs font-semibold text-gray-500">태그</span>
-              {isEditingTags ? (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <TagChipsInput tags={tagsDraft} onChange={setTagsDraft} disabled={savingTags} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={saveTags}
-                    disabled={savingTags}
-                    className="flex items-center gap-1 rounded border border-blue-300 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
-                  >
-                    {savingTags ? <Spinner size={12} label="저장 중" /> : '저장'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingTags(false)}
-                    disabled={savingTags}
-                    className="rounded border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                  >
-                    취소
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                    {tags.length > 0 ? (
-                      tags.map((tag, i) => (
-                        <span
-                          key={`${tag}-${i}`}
-                          className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-800"
-                        >
-                          {tag}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-xs text-gray-400">없음</span>
-                    )}
-                  </div>
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={startEditTags}
-                      className="rounded border border-gray-300 px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-100"
-                    >
-                      수정
-                    </button>
+              {tagView.kind === 'MARKET' || tagView.kind === 'MERGED' ? (
+                <div className="min-w-0 flex-1 space-y-2">
+                  {tagView.kind === 'MARKET' ? (
+                    <TagGroup
+                      title={`마켓에서 가져온 태그 ${tagView.tags.length}개`}
+                      tags={tagView.tags}
+                      action={tagEditButton}
+                      note={TAG_MARKET_NOTE}
+                      editor={renderTagEditor(TAG_MARKET_EDIT_HINT)}
+                    />
+                  ) : (
+                    <>
+                      <TagGroup title={`마스터 태그 ${tagView.masterTags.length}개`} tags={tagView.masterTags} />
+                      <TagGroup
+                        title={`채널 추가 ${tagView.tags.length}개`}
+                        tags={tagView.tags}
+                        action={tagEditButton}
+                        editor={renderTagEditor(TAG_EDIT_HINT)}
+                      />
+                    </>
                   )}
-                </>
+                  <TagGroup title={`마켓에 보낼 태그 ${tagView.sentTags.length}개`} tags={tagView.sentTags} />
+                  {tagView.cutTags.length > 0 && (
+                    <TagGroup
+                      title={`개수 제한(${tagView.tagLimit}개)으로 빠지는 태그 ${tagView.cutTags.length}개`}
+                      tags={tagView.cutTags}
+                      faded
+                    />
+                  )}
+                  {tagsError && <span className="text-xs text-red-600">{tagsError}</span>}
+                </div>
+              ) : (
+                <span className="min-w-0 flex-1 pt-0.5 text-xs text-gray-500">{TAG_NOTICES[tagView.kind]}</span>
               )}
-              {tagsError && <span className="text-xs text-red-600">{tagsError}</span>}
             </div>
             <div className="flex flex-wrap items-start gap-2">
               <span className="w-16 shrink-0 text-xs font-semibold text-gray-500">이미지</span>

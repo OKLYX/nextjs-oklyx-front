@@ -370,7 +370,8 @@ export function ListingRow({
           name={cell.name}
           registrationName={cell.registrationName}
           registrationNameAuto={cell.registrationNameAuto}
-          tags={gen?.tags ?? []}
+          gen={gen}
+          usesMarketTags={cell.usesMarketTags === true}
           isAdmin={isAdmin}
           onMarket={cell.platformProductId != null}
           platform={platform}

@@ -22,9 +22,7 @@ interface MasterTagsPanelProps {
  * push 시점에 처리된다. 빈 리스트 저장(=전체 제거)도 허용된다.
  * 등록상품명은 백엔드 32 규칙으로 자동 생성되는 값이라 여기서 편집하지 않는다.
  *
- * 초기값은 부모가 내려준 `master`(`tags`/`registrationName`)를 쓴다 — 패널이 `getById` 를
- * 다시 부르지 않는다(상세 페이지의 `getById` 는 부모 1회). 저장 후 `onSaved(patched)` 로만
- * 통지하고 매트릭스는 재조회하지 않는다(태그는 매트릭스 셀 표시를 바꾸지 않는다).
+ * Initial values come from the parent's `master` (`tags` / `registrationName`) — the panel never calls `getById` itself. After a save it only reports through `onSaved(patched)`; the parent then re-reads the cell values, because the listing rows show these tags (FEATURE_2612_18 / D12).
  */
 export function MasterTagsPanel({ master, useCase, onSaved }: MasterTagsPanelProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -97,7 +95,7 @@ export function MasterTagsPanel({ master, useCase, onSaved }: MasterTagsPanelPro
             </div>
           )}
           <p className="mt-1 text-xs text-gray-400">
-            채널별 태그는 셀의 [태그 편집]에서 조정하세요.
+            태그를 받는 마켓에 함께 보냅니다. 상품마다 더할 태그는 판매상품 줄을 펼쳐 넣으세요.
           </p>
         </div>
 
