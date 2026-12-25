@@ -487,8 +487,16 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
   // 🔴 계정이 아니라 **셀** 단위로 돈다 — 종전엔 첫 셀 id 만 모아서, 두 번째 셀은 썸네일·상세·
   // 판매가(옵션가)·태그·배송설정·shippingReady 가 애초에 조회되지 않았다(렌더를 고쳐도 빈칸).
   // `generated` 는 listingId 키라 per-cell 로 그대로 동작한다.
+  // Only the latest request lands (FEATURE_2612_18 / D20).
+  const generatedRequestRef = useRef(0);
+  // A tag save that finishes after a reload must read the current rows (FEATURE_2612_18 / D12 · D20).
+  const matrixRef = useRef<ListingMatrixResponse | null>(null);
+  useEffect(() => {
+    matrixRef.current = matrix;
+  }, [matrix]);
   const fetchGenerated = useCallback(
     async (m: ListingMatrixResponse) => {
+      const request = ++generatedRequestRef.current;
       const registered = m.rows.flatMap((r) => rowCellsOf(r)).map((c) => c.productListingId);
       setGenLoading(true);
       const entries = await Promise.all(
@@ -500,6 +508,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
           }
         }),
       );
+      if (request !== generatedRequestRef.current) return;
       setGenerated(Object.fromEntries(entries));
       setGenLoading(false);
     },
@@ -714,6 +723,16 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
     setMaster((prev) => (prev ? { ...prev, ...patched } : patched));
     setMatrix((prev) => (prev ? { ...prev, masterName: patched.name } : prev));
   }, []);
+
+  // Master tags change the tags of the listing rows → re-read the cell values only, never `load()`
+  // (FEATURE_2612_18 / D12).
+  const handleTagsSaved = useCallback(
+    (patched: MasterProductResponse) => {
+      handlePanelSaved(patched);
+      if (matrixRef.current) void fetchGenerated(matrixRef.current);
+    },
+    [handlePanelSaved, fetchGenerated],
+  );
 
   // FEATURE_2610_11: the standard category changed in MasterCategoryPanel → its mappings and the channel
   // rows both follow (the block judgements read them, D19).
@@ -2148,7 +2167,7 @@ export function CoverageMatrix({ id }: CoverageMatrixProps) {
                           onEditMasterOption={handleEditMasterOption}
                         />
                         <StackedBlock title="등록상품명 · 태그">
-                          <MasterTagsPanel master={master} useCase={masterUseCase} onSaved={handlePanelSaved} />
+                          <MasterTagsPanel master={master} useCase={masterUseCase} onSaved={handleTagsSaved} />
                         </StackedBlock>
                         <div className="p-4">
                           <MasterRegistrationSuffixPanel
